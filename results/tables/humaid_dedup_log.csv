@@ -1,0 +1,13 @@
+a,b,event_a,event_b,split_a,split_b,jaccard,decision
+13480,22708,harvey_hu_2017,irma_hu_2017,train,train,0.9,drop_22708
+19112,36314,irma_hu_2017,mexico_eq_2017,train,train,0.88,drop_36314
+19382,34537,irma_hu_2017,maria_hu_2017,train,test,1.0,drop_19382
+22235,36869,irma_hu_2017,mexico_eq_2017,train,test,0.84,drop_22235
+30859,36744,maria_hu_2017,mexico_eq_2017,train,dev,1.0,drop_30859
+33033,36701,maria_hu_2017,mexico_eq_2017,dev,dev,1.0,drop_36701
+33314,35552,maria_hu_2017,mexico_eq_2017,dev,train,1.0,drop_35552
+33384,35771,maria_hu_2017,mexico_eq_2017,dev,train,1.0,drop_35771
+33557,35407,maria_hu_2017,mexico_eq_2017,dev,train,1.0,drop_35407
+34199,36876,maria_hu_2017,mexico_eq_2017,test,test,1.0,keep_both_test
+49882,68491,florence_hu_2018,dorian_hu_2019,train,train,0.8,drop_68491
+51805,67599,florence_hu_2018,dorian_hu_2019,train,train,0.8537,drop_67599
