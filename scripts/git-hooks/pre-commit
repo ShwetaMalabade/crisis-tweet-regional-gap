@@ -1,0 +1,16 @@
+#!/bin/sh
+# 1) Never commit AI-assistant files, data or model weights (even with git add -f).
+# 2) The commit author must be a team member, not a bot address.
+# Install once per clone:  git config core.hooksPath scripts/git-hooks
+blocked=$(git diff --cached --name-only --diff-filter=ACMR | grep -Ei '(^|/)(CLAUDE(\.local)?\.md|AGENTS\.md|GEMINI\.md)$|(^|/)\.(claude|cursor|agent)/|^data/|\.(pt|bin|safetensors|ckpt)$')
+if [ -n "$blocked" ]; then
+  echo "pre-commit hook: these files must not be committed:" >&2
+  echo "$blocked" >&2
+  exit 1
+fi
+author=$(git var GIT_AUTHOR_IDENT)
+if echo "$author" | grep -Eiq 'claude|anthropic|noreply@.*(openai|anthropic)'; then
+  echo "pre-commit hook: commit author looks like an AI tool ($author). Set your own git user.name/user.email." >&2
+  exit 1
+fi
+exit 0

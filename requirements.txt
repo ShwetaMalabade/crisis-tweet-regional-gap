@@ -1,0 +1,11 @@
+# Core: data pipeline, classical models, analysis (CPU, laptop)
+numpy>=1.26
+pandas>=2.1
+pyarrow>=14
+scikit-learn>=1.4
+scipy>=1.11
+pyyaml>=6
+matplotlib>=3.8
+datasketch>=1.6
+gensim>=4.3
+pytest>=8

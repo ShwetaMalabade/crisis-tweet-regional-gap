@@ -1,0 +1,42 @@
+# ---- Data and model weights: never committed ----
+data/
+*.pt
+*.bin
+*.safetensors
+*.ckpt
+checkpoints/
+wandb/
+results/predictions/
+
+# ---- AI assistant files: never committed ----
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+.cursor/
+.agent/
+AGENTS.md
+GEMINI.md
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+.venv/
+venv/
+*.egg-info/
+
+# ---- OS / editors ----
+.DS_Store
+.vscode/
+.idea/
+
+# ---- LaTeX build files ----
+*.aux
+*.log
+*.out
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+*.bbl
+*.blg
