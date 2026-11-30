@@ -77,11 +77,12 @@ def main(argv=None) -> int:
     ap.add_argument("--model", required=True)
     ap.add_argument("--metric", nargs="+", default=None)
     ap.add_argument("--dataset", choices=["humaid", "crisisnlp"], default="humaid")
+    ap.add_argument("--tag", default="", help="read and write the files with this tag (from rq1_bootstrap --tag)")
     ap.add_argument("--config", default=None)
     args = ap.parse_args(argv)
     cn = args.dataset == "crisisnlp"
     metrics = args.metric or (["macro_f1"] if cn else ["macro_f1", "urgent_recall"])
-    suffix = "__crisisnlp" if cn else ""
+    suffix = ("__crisisnlp" if cn else "") + args.tag
     cfg = load_config(args.config)
     mr = cfg["meta_regression"]
     tables = Path(cfg["paths"]["tables"])
@@ -89,7 +90,7 @@ def main(argv=None) -> int:
     for metric in metrics:
         src = tables / f"rq1_event_drops__{args.model}__{metric}{suffix}.csv"
         d = load_drops(src)
-        if cn:
+        if cn or args.tag:
             subsets = {"main": d}
         else:
             subsets = {"main": d,

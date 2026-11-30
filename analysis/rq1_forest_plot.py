@@ -24,13 +24,14 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True)
     ap.add_argument("--metric", default="macro_f1")
+    ap.add_argument("--tag", default="", help="as in rq1_bootstrap --tag (e.g. __crisisnlp, __rw)")
     ap.add_argument("--config", default=None)
     args = ap.parse_args(argv)
     cfg = load_config(args.config)
     tables, figs = Path(cfg["paths"]["tables"]), Path(cfg["paths"]["figures"])
     figs.mkdir(parents=True, exist_ok=True)
 
-    d = pd.read_csv(tables / f"rq1_event_drops__{args.model}__{args.metric}.csv")
+    d = pd.read_csv(tables / f"rq1_event_drops__{args.model}__{args.metric}{args.tag}.csv")
     d = d[d.comparison & d.delta.notna()].copy()
     d["t"] = d.type.map({t: i for i, t in enumerate(TYPE_ORDER)})
     d = d.sort_values(["t", "income", "delta"], ascending=[True, False, True]).reset_index(drop=True)
@@ -48,13 +49,13 @@ def main(argv=None) -> int:
         ax.plot([], [], "o-", color=c, label=g)
     ax.legend(loc="lower right", fontsize=8, frameon=False)
 
-    gap = tables / f"rq1_gap__{args.model}__{args.metric}.csv"
+    gap = tables / f"rq1_gap__{args.model}__{args.metric}{args.tag}.csv"
     if gap.exists():
         m = pd.read_csv(gap).iloc[0]
         ax.set_title(f"{args.model}: LMIC events lose {100*m.estimate:+.1f} points more "
                      f"(95% CI {100*m.ci_lo:+.1f} to {100*m.ci_hi:+.1f})", fontsize=9)
     fig.tight_layout()
-    out = figs / f"rq1_forest__{args.model}__{args.metric}.png"
+    out = figs / f"rq1_forest__{args.model}__{args.metric}{args.tag}.png"
     fig.savefig(out, dpi=200)
     print(f"Wrote {out}")
     return 0

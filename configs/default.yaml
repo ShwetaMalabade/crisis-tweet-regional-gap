@@ -8,6 +8,7 @@ paths:
   tables: results/tables
   figures: results/figures
   runs_log: results/runs.csv
+  models: data/models                  # saved DistilBERT weights (task 5/6); on Colab/iLab point this at Drive or scratch
   events: configs/events.yaml
   crisisnlp_events: configs/crisisnlp_events.yaml
 
@@ -117,3 +118,8 @@ rq2:                           # task 9 (Shweta's part): shift, code-mixing, clu
     dbscan_eps_quantile: 0.5   # eps = this quantile of the distance to the min_samples-th neighbour
     top_terms: 8
     random_state: 0
+
+rq3:                           # tasks 7-8 (Dharm): the 12 events of the gap-closure experiments
+  events: [ecuador_eq_2016, mexico_eq_2017, pakistan_eq_2019, srilanka_fl_2017, kerala_fl_2018, idai_cy_2019,
+           italy_eq_2016, kaikoura_eq_2016, maryland_fl_2018, midwest_fl_2019, florence_hu_2018, maria_hu_2017]
+  budgets: [10, 50, 100]

@@ -17,6 +17,12 @@ CrisisNLP check:
 uses cnlp_in-<e> as the in-event model and cnlp_humaid_only as the "LOEO" model, collapses both
 models' predicted labels into the CrisisNLP label space before scoring, and computes macro-F1 only.
 Output: results/tables/rq1_event_drops__<model>__macro_f1__crisisnlp.csv
+
+RQ3 (tasks 7-8): replace the unseen model and restrict the events, e.g.
+    python -m analysis.rq1_bootstrap --model distilbert --events rq3 --tag __rq3_loeo          # gap_before
+    python -m analysis.rq1_bootstrap --model distilbert --events rq3 --unseen-prefix rw- --tag __rw
+    python -m analysis.rq1_bootstrap --model distilbert --events rq3 --unseen-prefix budget-random-k10- --tag __budget-random-k10
+`--events rq3` means the 12 events in rq3.events; the output name gets the tag appended.
 """
 from __future__ import annotations
 
@@ -39,12 +45,12 @@ def seeds_available(cfg, model, fold):
     return sorted(int(p.stem.split("__seed")[1]) for p in d.glob(f"{fold}__seed*.csv"))
 
 
-def event_drop(cfg, model, ev, metric, rng, dataset="humaid"):
+def event_drop(cfg, model, ev, metric, rng, dataset="humaid", unseen_prefix="loeo-"):
     lab, mcfg = cfg["labels"], cfg["metrics"]
     if dataset == "crisisnlp":
         fold_in, fold_lo = f"cnlp_in-{ev['key']}", "cnlp_humaid_only"
     else:
-        fold_in, fold_lo = "in_event", f"loeo-{ev['key']}"
+        fold_in, fold_lo = "in_event", f"{unseen_prefix}{ev['key']}"
     seeds = sorted(set(seeds_available(cfg, model, fold_in)) &
                    set(seeds_available(cfg, model, fold_lo)))
     if not seeds:
@@ -101,27 +107,38 @@ def main(argv=None) -> int:
     ap.add_argument("--metric", nargs="+", default=None,
                     help="default: macro_f1 urgent_recall (HumAID), macro_f1 (CrisisNLP)")
     ap.add_argument("--dataset", choices=["humaid", "crisisnlp"], default="humaid")
+    ap.add_argument("--unseen-prefix", default="loeo-",
+                    help="fold prefix of the model that did not see the event (HumAID): loeo-, rw-, budget-<method>-k<k>-")
+    ap.add_argument("--events", nargs="+", default=None, help="event keys, or 'rq3' for rq3.events")
+    ap.add_argument("--tag", default="", help="appended to the output file name, e.g. __rw")
     ap.add_argument("--config", default=None)
     args = ap.parse_args(argv)
     cfg = load_config(args.config)
     cn = args.dataset == "crisisnlp"
     events = load_crisisnlp_events(cfg) if cn else load_events(cfg)
+    if args.events:
+        keys = cfg["rq3"]["events"] if args.events == ["rq3"] else args.events
+        events = [e for e in events if e["key"] in set(keys)]
     metrics = args.metric or (["macro_f1"] if cn else ["macro_f1", "urgent_recall"])
     if cn and metrics != ["macro_f1"]:
         ap.error("CrisisNLP uses macro-F1 only")
-    suffix = "__crisisnlp" if cn else ""
-    folds_used = "cnlp_in-*__seed*.csv and cnlp_humaid_only__seed*.csv" if cn else "in_event__seed*.csv and loeo-*__seed*.csv"
+    suffix = ("__crisisnlp" if cn else "") + args.tag
+    folds_used = ("cnlp_in-*__seed*.csv and cnlp_humaid_only__seed*.csv" if cn
+                  else f"in_event__seed*.csv and {args.unseen_prefix}*__seed*.csv")
     tables = Path(cfg["paths"]["tables"]); tables.mkdir(parents=True, exist_ok=True)
     for metric in metrics:
         rng = np.random.default_rng(cfg["bootstrap"]["random_state"])
         rows = []
         for ev in events:
-            r = event_drop(cfg, args.model, ev, metric, rng, args.dataset)
+            r = event_drop(cfg, args.model, ev, metric, rng, args.dataset, args.unseen_prefix)
             if r is None:
                 print(f"  {ev['key']}: no matching prediction files, skipped")
                 continue
             rows.append({"event": ev["key"], "type": ev["type"], "income": ev["income"],
                          "comparison": ev.get("comparison", True), **r})
+        if not rows:
+            print(f"ERROR: no event had prediction files for both folds ({folds_used}); nothing written")
+            return 1
         out = tables / f"rq1_event_drops__{args.model}__{metric}{suffix}.csv"
         pd.DataFrame(rows).to_csv(out, index=False)
         print(f"Wrote {out}  (source: {Path(cfg['paths']['predictions']) / args.model}/{folds_used})")

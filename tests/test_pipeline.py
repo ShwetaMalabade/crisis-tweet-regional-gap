@@ -46,6 +46,16 @@ def test_end_to_end(tmp_path):
     assert gap.iloc[0].k == 15 and gap.iloc[0].perm_n_arrangements == 360
     assert rq1_forest_plot.main(["--model", "tfidf_lr", "--config", str(cfg_path)]) == 0
 
+    # RQ3 path: 12 events, tagged outputs (task 7/8 swap --unseen-prefix for rw- / budget-...)
+    assert rq1_bootstrap.main(["--model", "tfidf_lr", "--metric", "macro_f1", "--events", "rq3",
+                               "--unseen-prefix", "loeo-", "--tag", "__rq3_loeo", "--config", str(cfg_path)]) == 0
+    assert rq1_meta_regression.main(["--model", "tfidf_lr", "--metric", "macro_f1", "--tag", "__rq3_loeo",
+                                     "--config", str(cfg_path)]) == 0
+    g = pd.read_csv(tmp_path / "tables" / "rq1_gap__tfidf_lr__macro_f1__rq3_loeo.csv")
+    assert g.iloc[0].k == 12 and g.iloc[0].n_lmic == 6 and g.iloc[0].n_hic == 6
+    assert rq1_bootstrap.main(["--model", "tfidf_lr", "--metric", "macro_f1", "--events", "rq3",
+                               "--unseen-prefix", "rw-", "--tag", "__rw", "--config", str(cfg_path)]) == 1   # no rw- runs yet
+
 
 def test_crisisnlp_end_to_end(tmp_path):
     import scripts.make_synthetic_humaid as syn
