@@ -41,6 +41,9 @@ python -m pytest -q                        # runs the whole pipeline on syntheti
 | RQ1 pooled gap | `python -m analysis.rq1_meta_regression --model tfidf_lr` | `results/tables/rq1_gap__*.csv` |
 | CrisisNLP check | add `--dataset crisisnlp` to the two commands above (macro-F1 only) | `*__crisisnlp.csv` |
 | Summary across models | `python -m analysis.rq1_summary --models tfidf_lr w2v_lr knn_emb` | `results/tables/rq1_summary.csv` |
+| RQ2 shift vs drop | `python -m analysis.rq2_shift --model tfidf_lr` | `results/tables/rq2_shift_*.csv`, `results/figures/rq2_shift__*.png` |
+| RQ2 code-mixing | `python -m analysis.rq2_codemix --download` | `results/tables/rq2_codemix*.csv` |
+| RQ2 uncertain-tweet clusters | `python -m analysis.rq2_clustering --model tfidf_lr` | `results/tables/rq2_clust*.csv`, `results/figures/rq2_clusters__*.png` |
 | Forest plot | `python -m analysis.rq1_forest_plot --model tfidf_lr --metric macro_f1` | `results/figures/rq1_forest__*.png` |
 | R cross-check | `Rscript analysis/rq1_meta_regression.R results/tables/rq1_event_drops__tfidf_lr__macro_f1.csv` | printed `metafor` fit |
 

@@ -99,3 +99,21 @@ models:
     batch_size: 32
     warmup_ratio: 0.1
     fp16: true
+
+rq2:                           # task 9 (Shweta's part): shift, code-mixing, clustering
+  shift:
+    corr_n_draws: 2000         # bootstrap over events for the Spearman CI
+  codemix:
+    lid_model: data/raw/fasttext/lid.176.bin   # fastText language ID (downloaded by rq2_codemix --download)
+    lid_url: https://dl.fbaipublicfiles.com/fasttext/supervised-models/lid.176.bin
+    lid_min_prob: 0.5          # a tweet counts as non-English if fastText's top language is not en with p >= this
+    wordlist: configs/romanized_hindi_urdu.txt
+    min_wordlist_hits: 2       # distinct romanized Hindi/Urdu words needed to flag a tweet
+  clustering:
+    confidence_quantile: 0.2   # bottom 20% of max-softmax confidence (pooled over held-out tweets)
+    pca_components: 50
+    k_range: [2, 20]           # k-means k chosen by silhouette in this range
+    dbscan_min_samples: 10
+    dbscan_eps_quantile: 0.5   # eps = this quantile of the distance to the min_samples-th neighbour
+    top_terms: 8
+    random_state: 0

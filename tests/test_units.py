@@ -1,3 +1,4 @@
+from pathlib import Path
 import numpy as np
 import pandas as pd
 from sklearn.metrics import f1_score
@@ -126,3 +127,28 @@ def test_embedding_cache_matches_direct_encoding(tmp_path):
     got = c2.encode(["ccc", "new a", "aa b"])
     assert FakeEncoder.calls == 3                             # only "new a" was encoded
     assert np.allclose(got, [[3, 0], [5, 1], [4, 2]])
+
+
+def test_shift_measures():
+    from collections import Counter
+    from src.eval.shift import jsd, nn_distance, oov_rate, spearman_ci
+    a, b = Counter({"x": 2, "y": 2}), Counter({"z": 4})
+    assert abs(jsd(a, a)) < 1e-12 and abs(jsd(a, b) - 1.0) < 1e-12        # identical -> 0, disjoint -> 1 bit
+    assert oov_rate(Counter({"x": 3, "q": 1}), a) == 0.25
+    e = np.eye(3, dtype=np.float32)
+    assert nn_distance(e[:2], e) == 0.0 and abs(nn_distance(e[:1], e[1:]) - 1.0) < 1e-6
+    r = spearman_ci(range(10), range(10), 200, 0.95, 0)
+    assert abs(r["rho"] - 1) < 1e-9 and abs(r["ci_lo"] - 1) < 1e-9
+
+
+def test_codemix_wordlist_and_hidden_cluster():
+    from analysis.rq2_clustering import best_hidden_cluster, softmax_conf
+    from analysis.rq2_codemix import load_wordlist, wordlist_hits
+    w = load_wordlist(Path(__file__).resolve().parents[1] / "configs/romanized_hindi_urdu.txt")
+    assert "hai" in w and "the" not in w and "log" not in w
+    assert wordlist_hits("Paani nahi hai bhai", w) == 4 and wordlist_hits("need water in Kerala", w) == 0
+    labels = np.array([0, 0, 1, 1, -1])
+    hid = np.array([True, True, False, False, True])
+    b = best_hidden_cluster(labels, hid)
+    assert b["cluster"] == 0 and b["precision"] == 1.0 and abs(b["recall"] - 2 / 3) < 1e-12
+    assert np.allclose(softmax_conf(np.array([[0.0, 0.0], [10.0, 0.0]])), [0.5, 1 / (1 + np.exp(-10))])

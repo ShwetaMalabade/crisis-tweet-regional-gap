@@ -1,0 +1,10 @@
+model,dataset,metric,shift,rho,ci_lo,ci_hi,k,n_valid_draws,source
+tfidf_lr,humaid,macro_f1,jsd,0.18928571428571428,-0.3080272135829895,0.599264705882353,15,2000,rq1_event_drops__tfidf_lr__macro_f1.csv
+tfidf_lr,humaid,macro_f1,oov_rate,-0.4357142857142856,-0.7806613868087606,0.0698427024239285,15,2000,rq1_event_drops__tfidf_lr__macro_f1.csv
+tfidf_lr,humaid,macro_f1,nn_dist,-0.6535714285714285,-0.9406551738147149,-0.14751430350102288,15,2000,rq1_event_drops__tfidf_lr__macro_f1.csv
+tfidf_lr,humaid,urgent_recall,jsd,0.40332107268017575,-0.2874160712886584,0.8616381709368529,13,2000,rq1_event_drops__tfidf_lr__urgent_recall.csv
+tfidf_lr,humaid,urgent_recall,oov_rate,0.14917354742965408,-0.58171156261487,0.7135395224551404,13,2000,rq1_event_drops__tfidf_lr__urgent_recall.csv
+tfidf_lr,humaid,urgent_recall,nn_dist,-0.3756963416746843,-0.710416312263407,0.1955651460842318,13,2000,rq1_event_drops__tfidf_lr__urgent_recall.csv
+tfidf_lr,crisisnlp,macro_f1,jsd,0.16666666666666669,-0.7620740498034065,0.7264957264957264,9,2000,rq1_event_drops__tfidf_lr__macro_f1__crisisnlp.csv
+tfidf_lr,crisisnlp,macro_f1,oov_rate,-0.43333333333333335,-1.0,0.5827870680044583,9,2000,rq1_event_drops__tfidf_lr__macro_f1__crisisnlp.csv
+tfidf_lr,crisisnlp,macro_f1,nn_dist,-0.19999999999999998,-0.7368421052631579,0.8868703479314519,9,2000,rq1_event_drops__tfidf_lr__macro_f1__crisisnlp.csv

@@ -1,0 +1,10 @@
+model,dataset,metric,shift,rho,ci_lo,ci_hi,k,n_valid_draws,source
+w2v_lr,humaid,macro_f1,jsd,-0.5285714285714286,-0.7827186165583956,-0.07377390137537754,15,2000,rq1_event_drops__w2v_lr__macro_f1.csv
+w2v_lr,humaid,macro_f1,oov_rate,-0.175,-0.7397715360222236,0.41275941265319854,15,2000,rq1_event_drops__w2v_lr__macro_f1.csv
+w2v_lr,humaid,macro_f1,nn_dist,0.17857142857142855,-0.42244581531585124,0.7862549860390907,15,2000,rq1_event_drops__w2v_lr__macro_f1.csv
+w2v_lr,humaid,urgent_recall,jsd,-0.017919471643009086,-0.6459476847865723,0.5869498578626311,13,2000,rq1_event_drops__w2v_lr__urgent_recall.csv
+w2v_lr,humaid,urgent_recall,oov_rate,0.05375841492902726,-0.7206739599018956,0.7033804388363696,13,2000,rq1_event_drops__w2v_lr__urgent_recall.csv
+w2v_lr,humaid,urgent_recall,nn_dist,-0.14932893035840905,-0.5727979176676147,0.363137511868227,13,2000,rq1_event_drops__w2v_lr__urgent_recall.csv
+w2v_lr,crisisnlp,macro_f1,jsd,-0.2333333333333333,-0.8421052631578948,0.7982110091743115,9,2000,rq1_event_drops__w2v_lr__macro_f1__crisisnlp.csv
+w2v_lr,crisisnlp,macro_f1,oov_rate,0.06666666666666667,-0.8260869565217391,0.8215068922305758,9,2000,rq1_event_drops__w2v_lr__macro_f1__crisisnlp.csv
+w2v_lr,crisisnlp,macro_f1,nn_dist,0.33333333333333337,-0.658119658119658,0.9319444444444426,9,2000,rq1_event_drops__w2v_lr__macro_f1__crisisnlp.csv
