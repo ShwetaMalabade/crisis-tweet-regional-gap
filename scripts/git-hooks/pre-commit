@@ -1,0 +1,10 @@
+#!/bin/sh
+# Never commit data or model weights (even with git add -f).
+# Install once per clone:  git config core.hooksPath scripts/git-hooks
+blocked=$(git diff --cached --name-only --diff-filter=ACMR | grep -Ei '^data/|\.(pt|bin|safetensors|ckpt)$')
+if [ -n "$blocked" ]; then
+  echo "pre-commit hook: these files must not be committed:" >&2
+  echo "$blocked" >&2
+  exit 1
+fi
+exit 0

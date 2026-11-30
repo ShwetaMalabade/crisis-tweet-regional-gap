@@ -1,0 +1,103 @@
+"""Train one model on one fold with one seed, and save its test predictions.
+
+    python -m src.train --model tfidf_lr --fold in_event --seed 0
+    python -m src.train --model tfidf_lr --fold loeo-kerala_fl_2018 --seed 0
+    python -m src.train --model tfidf_lr --all-folds --seed 0      # 1 in-event + 19 LOEO
+
+A run whose prediction file already exists is skipped, so an interrupted batch can be resumed.
+Output: results/predictions/<model>/<fold>__seed<k>.csv with the columns
+    tweet_id, event, split, true_label, pred_label, logit_<class>..., model, fold, seed
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from src.data.folds import fold_names, get_fold
+from src.eval.metrics import eval_classes, macro_f1, recall_of
+from src.utils import load_config, load_events, log_run, prediction_path, set_seed, git_commit
+
+MODELS = ("tfidf_lr", "w2v_lr", "knn_emb", "distilbert")
+
+
+def build_model(name: str, cfg: dict):
+    m = cfg["models"][name]
+    if name == "tfidf_lr":
+        from src.models.tfidf_lr import TfidfLR
+        return TfidfLR(**m)
+    if name == "w2v_lr":
+        from src.models.w2v_lr import W2VLR
+        return W2VLR(**m)
+    if name == "knn_emb":
+        from src.models.knn_emb import KNNEmb
+        return KNNEmb(**m)
+    if name == "distilbert":
+        from src.models.distilbert import DistilBERTClassifier
+        return DistilBERTClassifier(**m)
+    raise ValueError(name)
+
+
+def run_one(cfg: dict, df: pd.DataFrame, model_name: str, fold: str, seed: int,
+            overwrite: bool = False) -> Path:
+    out = prediction_path(cfg, model_name, fold, seed)
+    if out.exists() and not overwrite:
+        print(f"skip  {out} (exists)")
+        return out
+    lab = cfg["labels"]
+    set_seed(seed)
+    train, dev, test = get_fold(df, fold, lab["hidden"])
+    t0 = time.time()
+    model = build_model(model_name, cfg)
+    model.fit(train.text.tolist(), train.label.tolist(), dev.text.tolist(), dev.label.tolist(), seed=seed)
+    pred, scores = model.predict(test.text.tolist())
+    wall = time.time() - t0
+
+    res = pd.DataFrame({"tweet_id": test.tweet_id, "event": test.event, "split": test.split,
+                        "true_label": test.label, "pred_label": pred})
+    logits = pd.DataFrame(scores, columns=[f"logit_{c}" for c in model.classes_])
+    res = pd.concat([res.reset_index(drop=True), logits], axis=1)
+    res["model"], res["fold"], res["seed"] = model_name, fold, seed
+    out.parent.mkdir(parents=True, exist_ok=True)
+    res.to_csv(out, index=False)
+
+    # Summary numbers for the run log (pooled over the fold's test rows, hidden class excluded)
+    r = res[res.true_label != lab["hidden"]]
+    classes = eval_classes(r.true_label, cfg["metrics"]["min_class_test_count"], {lab["hidden"], lab["drop"]})
+    log_run(cfg, {"model": model_name, "fold": fold, "seed": seed, "train_size": len(train),
+                  "test_size": len(test), "wall_time_s": round(wall, 1),
+                  "macro_f1": round(macro_f1(r.true_label.values, r.pred_label.values, classes), 4),
+                  "urgent_recall": round(recall_of(r.true_label.values, r.pred_label.values, lab["urgent"]), 4),
+                  "git_commit": git_commit()})
+    print(f"done  {out}  train={len(train):,} test={len(test):,} {wall:.1f}s")
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--model", required=True, choices=MODELS)
+    ap.add_argument("--fold", help="in_event or loeo-<event key>")
+    ap.add_argument("--all-folds", action="store_true")
+    ap.add_argument("--seed", type=int, nargs="+", default=[0])
+    ap.add_argument("--data", default=None, help="processed parquet (default: data/processed/humaid.parquet)")
+    ap.add_argument("--config", default=None)
+    ap.add_argument("--overwrite", action="store_true")
+    args = ap.parse_args(argv)
+    if not args.fold and not args.all_folds:
+        ap.error("give --fold or --all-folds")
+
+    cfg = load_config(args.config)
+    df = pd.read_parquet(args.data or Path(cfg["paths"]["processed"]) / "humaid.parquet")
+    folds = fold_names(load_events(cfg)) if args.all_folds else [args.fold]
+    for seed in args.seed:
+        for fold in folds:
+            run_one(cfg, df, args.model, fold, seed, args.overwrite)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
