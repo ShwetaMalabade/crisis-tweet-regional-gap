@@ -3,6 +3,8 @@
 Uses the sentence-transformers model in models.knn_emb.sentence_model (the same model is
 reused in RQ2). Scores are distance-weighted neighbour votes, one column per class.
 Neighbours are weighted by inverse class frequency so rare classes are not swamped.
+Embeddings come from the cache in models.knn_emb.cache_path when it exists (see
+src/models/embed_cache.py and scripts/embed_texts.py); texts not in it are encoded directly.
 """
 from __future__ import annotations
 
@@ -10,19 +12,20 @@ import numpy as np
 from sklearn.neighbors import NearestNeighbors
 
 from src.models.base import TextClassifier
+from src.models.embed_cache import EmbeddingCache
 
 
 class KNNEmb(TextClassifier):
-    def __init__(self, sentence_model: str, n_neighbors=15, metric="cosine", encoder=None):
+    def __init__(self, sentence_model: str, n_neighbors=15, metric="cosine", encoder=None,
+                 cache_path: str | None = None):
         if encoder is None:
             from sentence_transformers import SentenceTransformer
             encoder = SentenceTransformer(sentence_model)
-        self.encoder = encoder
+        self.cache = EmbeddingCache(encoder, cache_path)
         self.k, self.metric = n_neighbors, metric
 
     def encode(self, texts):
-        return np.asarray(self.encoder.encode(list(texts), batch_size=256, show_progress_bar=False,
-                                              normalize_embeddings=True))
+        return self.cache.encode(texts)
 
     def fit(self, texts, labels, dev_texts=None, dev_labels=None, seed=0):
         self.X = self.encode(texts)

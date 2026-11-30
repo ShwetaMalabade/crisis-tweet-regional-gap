@@ -101,3 +101,28 @@ def test_crisisnlp_folds_never_mix_test_into_train():
     assert set(tr.tweet_id) == {"a"} and set(te.tweet_id) == {"i", "k"}
     tr, _, te = get_fold(df, "in_event", "missing")           # HumAID folds ignore CrisisNLP rows
     assert set(te.tweet_id) == {"c", "f"}
+
+
+def test_w2v_tokenize_strips_punctuation():
+    from src.models.w2v_lr import tokenize
+    assert tokenize("Need WATER!! in Chengannur, <URL> don't") == ["need", "water", "in", "chengannur", "url", "don't"]
+
+
+def test_embedding_cache_matches_direct_encoding(tmp_path):
+    from src.models.embed_cache import EmbeddingCache
+
+    class FakeEncoder:
+        calls = 0
+
+        def encode(self, texts, **kw):
+            FakeEncoder.calls += len(texts)
+            return np.array([[len(t), t.count("a")] for t in texts], dtype=np.float32)
+
+    path = tmp_path / "emb.npz"
+    c = EmbeddingCache(FakeEncoder(), path)
+    c.build(["aa b", "ccc", "aa b"], chunk=1)
+    assert FakeEncoder.calls == 2 and path.exists()
+    c2 = EmbeddingCache(FakeEncoder(), path)                  # reload from disk
+    got = c2.encode(["ccc", "new a", "aa b"])
+    assert FakeEncoder.calls == 3                             # only "new a" was encoded
+    assert np.allclose(got, [[3, 0], [5, 1], [4, 2]])

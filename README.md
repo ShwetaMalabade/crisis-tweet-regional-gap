@@ -32,12 +32,15 @@ python -m pytest -q                        # runs the whole pipeline on syntheti
 | Build HumAID | `python -m src.data.build_humaid --strict` | `data/processed/humaid.parquet`, counts tables |
 | Download CrisisNLP | `python scripts/download_crisisbench.py` | `data/raw/crisisbench/{train,dev,test}.json` |
 | Build CrisisNLP | `python -m src.data.build_crisisnlp --strict` | `data/processed/crisisnlp.parquet`, counts tables |
+| Word2vec vectors | `python -m scripts.get_word2vec` | `data/raw/embeddings/word2vec.kv` (Google News vectors, our vocabulary only) |
+| Sentence embeddings | `python -m scripts.embed_texts` | `data/processed/emb_minilm.npz` (MiniLM, used by `knn_emb` and RQ2) |
 | Train one run | `python -m src.train --model tfidf_lr --fold loeo-kerala_fl_2018 --seed 0` | `results/predictions/<model>/<fold>__seed<k>.csv` |
 | Train all folds | `python -m src.train --model tfidf_lr --all-folds --seed 0` | 1 in-event + 19 leave-one-event-out runs |
 | CrisisNLP folds | `python -m src.train --model tfidf_lr --crisisnlp-folds --seed 0` | 1 HumAID-only + 9 in-event runs |
 | RQ1 per-event drops | `python -m analysis.rq1_bootstrap --model tfidf_lr` | `results/tables/rq1_event_drops__*.csv` |
 | RQ1 pooled gap | `python -m analysis.rq1_meta_regression --model tfidf_lr` | `results/tables/rq1_gap__*.csv` |
 | CrisisNLP check | add `--dataset crisisnlp` to the two commands above (macro-F1 only) | `*__crisisnlp.csv` |
+| Summary across models | `python -m analysis.rq1_summary --models tfidf_lr w2v_lr knn_emb` | `results/tables/rq1_summary.csv` |
 | Forest plot | `python -m analysis.rq1_forest_plot --model tfidf_lr --metric macro_f1` | `results/figures/rq1_forest__*.png` |
 | R cross-check | `Rscript analysis/rq1_meta_regression.R results/tables/rq1_event_drops__tfidf_lr__macro_f1.csv` | printed `metafor` fit |
 

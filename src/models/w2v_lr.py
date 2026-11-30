@@ -1,15 +1,25 @@
 """Model 2: averaged word2vec + logistic regression.
 
 Needs pretrained vectors saved as gensim KeyedVectors at models.w2v_lr.vectors_path
-(see README, task 4). Out-of-vocabulary words are skipped; a tweet with no known word
-gets a zero vector.
+(scripts/get_word2vec.py builds it). Tweets are lower-cased and split into word tokens with
+`tokenize` (punctuation is not part of a word); out-of-vocabulary words are skipped and a tweet
+with no known word gets a zero vector.
 """
 from __future__ import annotations
+
+import re
 
 import numpy as np
 from sklearn.linear_model import LogisticRegression
 
 from src.models.base import TextClassifier
+
+
+TOKEN = re.compile(r"[a-z0-9]+(?:'[a-z]+)?")
+
+
+def tokenize(text: str) -> list[str]:
+    return TOKEN.findall(text.lower())
 
 
 class W2VLR(TextClassifier):
@@ -24,7 +34,7 @@ class W2VLR(TextClassifier):
         dim = self.kv.vector_size
         out = np.zeros((len(texts), dim), dtype=np.float32)
         for i, t in enumerate(texts):
-            vecs = [self.kv[w] for w in t.lower().split() if w in self.kv.key_to_index]
+            vecs = [self.kv[w] for w in tokenize(t) if w in self.kv.key_to_index]
             if vecs:
                 out[i] = np.mean(vecs, axis=0)
         return out

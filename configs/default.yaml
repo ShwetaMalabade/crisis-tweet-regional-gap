@@ -90,6 +90,7 @@ models:
     sentence_model: sentence-transformers/all-MiniLM-L6-v2   # reused in RQ2 (shift, clustering)
     n_neighbors: 15
     metric: cosine
+    cache_path: data/processed/emb_minilm.npz   # built by scripts/embed_texts.py
   distilbert:                  # locked settings (task 5)
     pretrained: distilbert-base-uncased
     max_length: 64
