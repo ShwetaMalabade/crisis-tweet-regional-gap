@@ -1,0 +1,24 @@
+# CrisisNLP events: the external check. One entry per disaster.
+#
+# Source: QCRI/CrisisBench-english on Hugging Face, "humanitarian" task, rows whose `source`
+# is crisisnlp-cf or crisisnlp-volunteers (the CrisisNLP data of Imran, Mitra & Castillo 2016,
+# with labels already mapped to the CrisisBench scheme by Alam et al. 2021).
+#
+# key           short name used in the code and in file names
+# cb_events     the CrisisBench `event` values that belong to this disaster (two events appear
+#               under two names in CrisisBench and are merged here)
+# type          earthquake | flood | hurricane (cyclones and typhoons count as hurricanes, as
+#               Cyclone Idai does in HumAID)
+# income        World Bank group of the affected country in the event year
+# expected      tweets found for the event in CrisisBench-english (checked by the build script)
+
+events:
+  - {key: pakistan_eq_2013,   cb_events: [2013_pakistan_earthquake],                                  type: earthquake, income: LMIC, country: Pakistan,    expected: 998}
+  - {key: california_eq_2014, cb_events: [2014_california_earthquake],                                type: earthquake, income: HIC,  country: USA,         expected: 773}
+  - {key: chile_eq_2014,      cb_events: [2014_chile_earthquake],                                     type: earthquake, income: HIC,  country: Chile,       expected: 1438}
+  - {key: nepal_eq_2015,      cb_events: [2015_nepal_earthquake],                                     type: earthquake, income: LMIC, country: Nepal,       expected: 9661}
+  - {key: india_fl_2014,      cb_events: [2014_india_floods],                                         type: flood,      income: LMIC, country: India,       expected: 543}
+  - {key: pakistan_fl_2014,   cb_events: [2014_pakistan_floods],                                      type: flood,      income: LMIC, country: Pakistan,    expected: 1010}
+  - {key: odile_hu_2014,      cb_events: [2014_mexico_hurricane-odile],                               type: hurricane,  income: LMIC, country: Mexico,      expected: 848}
+  - {key: hagupit_ty_2014,    cb_events: [2014_philippines_typhoon, 2014_philippines_typhoon-hagupit], type: hurricane,  income: LMIC, country: Philippines, expected: 6729}
+  - {key: pam_cy_2015,        cb_events: [2015_vanuatu_cyclone, 2015_vanuatu_cyclone-pam],             type: hurricane,  income: LMIC, country: Vanuatu,     expected: 1844}

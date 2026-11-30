@@ -56,3 +56,48 @@ def test_hartung_knapp_intercept_only_equals_t_interval():
     assert abs(r["estimate"] - mean) < 1e-10
     assert abs(r["ci_lo"] - (mean - t * se)) < 1e-8
     assert abs(r["ci_hi"] - (mean + t * se)) < 1e-8
+
+
+def _cn_cfg():
+    from src.utils import load_config
+    return load_config()
+
+
+def test_crisisnlp_label_mapping_and_collapse():
+    from src.data.crisisnlp_labels import collapse_predictions, map_true_labels
+    cfg = _cn_cfg()
+    assert map_true_labels(["response_efforts", "donation_and_volunteering", "requests_or_needs"], cfg) == [
+        "rescue_volunteering_or_donation_effort", "rescue_volunteering_or_donation_effort",
+        "requests_or_urgent_needs"]
+    got = collapse_predictions(["other_relevant_information", "sympathy_and_support"], cfg)
+    assert list(got) == [cfg["crisisnlp"]["no_match_label"], "sympathy_and_support"]
+    import pytest
+    with pytest.raises(KeyError):
+        map_true_labels(["personal_update"], cfg)
+
+
+def test_crisisnlp_split_is_stratified_and_seeded():
+    from src.data.build_crisisnlp import stratified_split
+    df = pd.DataFrame({"event": ["e"] * 100 + ["f"] * 10, "label": (["a"] * 70 + ["b"] * 30) + ["a"] * 10})
+    s1, s2 = stratified_split(df, 0.3, 0), stratified_split(df, 0.3, 0)
+    assert (s1 == s2).all()
+    t = df[s1 == "test"]
+    assert ((t.event == "e") & (t.label == "a")).sum() == 21 and ((t.event == "e") & (t.label == "b")).sum() == 9
+    assert ((t.event == "f")).sum() == 3
+
+
+def test_crisisnlp_folds_never_mix_test_into_train():
+    from src.data.folds import get_fold
+    hum = pd.DataFrame({"tweet_id": list("abcdef"), "event": ["h1"] * 3 + ["h2"] * 3,
+                        "split": ["train", "dev", "test"] * 2, "label": ["x", "x", "x", "missing", "y", "y"],
+                        "dataset": "humaid"})
+    cn = pd.DataFrame({"tweet_id": list("ghijk"), "event": ["c1", "c1", "c1", "c2", "c2"],
+                       "split": ["train", "train", "test", "train", "test"], "label": ["x", "missing", "y", "x", "y"],
+                       "dataset": "crisisnlp"})
+    df = pd.concat([hum, cn], ignore_index=True)
+    tr, dv, te = get_fold(df, "cnlp_in-c1", "missing")
+    assert set(tr.tweet_id) == {"a", "g"} and set(dv.tweet_id) == {"b", "e"} and set(te.tweet_id) == {"i"}
+    tr, dv, te = get_fold(df, "cnlp_humaid_only", "missing")
+    assert set(tr.tweet_id) == {"a"} and set(te.tweet_id) == {"i", "k"}
+    tr, _, te = get_fold(df, "in_event", "missing")           # HumAID folds ignore CrisisNLP rows
+    assert set(te.tweet_id) == {"c", "f"}

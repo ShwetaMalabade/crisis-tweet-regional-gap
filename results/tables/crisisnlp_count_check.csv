@@ -1,0 +1,10 @@
+event,expected,found,ok
+pakistan_eq_2013,998,998,True
+california_eq_2014,773,773,True
+chile_eq_2014,1438,1438,True
+nepal_eq_2015,9661,9661,True
+india_fl_2014,543,543,True
+pakistan_fl_2014,1010,1010,True
+odile_hu_2014,848,848,True
+hagupit_ty_2014,6729,6729,True
+pam_cy_2015,1844,1844,True

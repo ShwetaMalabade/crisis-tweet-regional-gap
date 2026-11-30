@@ -3,6 +3,7 @@
     python -m src.train --model tfidf_lr --fold in_event --seed 0
     python -m src.train --model tfidf_lr --fold loeo-kerala_fl_2018 --seed 0
     python -m src.train --model tfidf_lr --all-folds --seed 0      # 1 in-event + 19 LOEO
+    python -m src.train --model tfidf_lr --crisisnlp-folds --seed 0  # 1 HumAID-only + 9 CrisisNLP in-event
 
 A run whose prediction file already exists is skipped, so an interrupted batch can be resumed.
 Output: results/predictions/<model>/<fold>__seed<k>.csv with the columns
@@ -18,7 +19,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src.data.folds import fold_names, get_fold
+from src.data.build_crisisnlp import load_crisisnlp_events
+from src.data.crisisnlp_labels import collapse_predictions
+from src.data.folds import crisisnlp_fold_names, fold_names, get_fold, is_crisisnlp_fold
 from src.eval.metrics import eval_classes, macro_f1, recall_of
 from src.utils import load_config, load_events, log_run, prediction_path, set_seed, git_commit
 
@@ -66,7 +69,9 @@ def run_one(cfg: dict, df: pd.DataFrame, model_name: str, fold: str, seed: int,
     res.to_csv(out, index=False)
 
     # Summary numbers for the run log (pooled over the fold's test rows, hidden class excluded)
-    r = res[res.true_label != lab["hidden"]]
+    r = res[res.true_label != lab["hidden"]].copy()
+    if is_crisisnlp_fold(fold):   # score in the shared label space
+        r["pred_label"] = collapse_predictions(r.pred_label, cfg)
     classes = eval_classes(r.true_label, cfg["metrics"]["min_class_test_count"], {lab["hidden"], lab["drop"]})
     log_run(cfg, {"model": model_name, "fold": fold, "seed": seed, "train_size": len(train),
                   "test_size": len(test), "wall_time_s": round(wall, 1),
@@ -81,18 +86,28 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True, choices=MODELS)
     ap.add_argument("--fold", help="in_event or loeo-<event key>")
-    ap.add_argument("--all-folds", action="store_true")
+    ap.add_argument("--all-folds", action="store_true", help="in_event + the 19 loeo-<event> folds")
+    ap.add_argument("--crisisnlp-folds", action="store_true", help="cnlp_humaid_only + the 9 cnlp_in-<event> folds")
     ap.add_argument("--seed", type=int, nargs="+", default=[0])
     ap.add_argument("--data", default=None, help="processed parquet (default: data/processed/humaid.parquet)")
+    ap.add_argument("--crisisnlp-data", default=None, help="default: data/processed/crisisnlp.parquet")
     ap.add_argument("--config", default=None)
     ap.add_argument("--overwrite", action="store_true")
     args = ap.parse_args(argv)
-    if not args.fold and not args.all_folds:
-        ap.error("give --fold or --all-folds")
+    if not (args.fold or args.all_folds or args.crisisnlp_folds):
+        ap.error("give --fold, --all-folds or --crisisnlp-folds")
 
     cfg = load_config(args.config)
     df = pd.read_parquet(args.data or Path(cfg["paths"]["processed"]) / "humaid.parquet")
-    folds = fold_names(load_events(cfg)) if args.all_folds else [args.fold]
+    df["dataset"] = "humaid"
+    folds = [args.fold] if args.fold else []
+    if args.all_folds:
+        folds += fold_names(load_events(cfg))
+    if args.crisisnlp_folds:
+        folds += crisisnlp_fold_names(load_crisisnlp_events(cfg))
+    if any(is_crisisnlp_fold(f) for f in folds):
+        cn = pd.read_parquet(args.crisisnlp_data or Path(cfg["paths"]["processed"]) / "crisisnlp.parquet")
+        df = pd.concat([df, cn[df.columns]], ignore_index=True)
     for seed in args.seed:
         for fold in folds:
             run_one(cfg, df, args.model, fold, seed, args.overwrite)

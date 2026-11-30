@@ -11,6 +11,12 @@ Seed variation: draws from all seeds are pooled, so the variance includes both r
 and seed-to-seed noise; the point estimate is the mean over seeds.
 
 Writes results/tables/rq1_event_drops__<model>__<metric>.csv for metric in {macro_f1, urgent_recall}.
+
+CrisisNLP check:
+    python -m analysis.rq1_bootstrap --model tfidf_lr --dataset crisisnlp
+uses cnlp_in-<e> as the in-event model and cnlp_humaid_only as the "LOEO" model, collapses both
+models' predicted labels into the CrisisNLP label space before scoring, and computes macro-F1 only.
+Output: results/tables/rq1_event_drops__<model>__macro_f1__crisisnlp.csv
 """
 from __future__ import annotations
 
@@ -22,6 +28,8 @@ import numpy as np
 import pandas as pd
 
 from src.eval.fast_metrics import encode, macro_f1_codes, recall_codes
+from src.data.build_crisisnlp import load_crisisnlp_events
+from src.data.crisisnlp_labels import collapse_predictions
 from src.eval.metrics import eval_classes
 from src.utils import load_config, load_events, prediction_path
 
@@ -31,19 +39,26 @@ def seeds_available(cfg, model, fold):
     return sorted(int(p.stem.split("__seed")[1]) for p in d.glob(f"{fold}__seed*.csv"))
 
 
-def event_drop(cfg, model, ev, metric, rng):
+def event_drop(cfg, model, ev, metric, rng, dataset="humaid"):
     lab, mcfg = cfg["labels"], cfg["metrics"]
-    seeds = sorted(set(seeds_available(cfg, model, "in_event")) &
-                   set(seeds_available(cfg, model, f"loeo-{ev['key']}")))
+    if dataset == "crisisnlp":
+        fold_in, fold_lo = f"cnlp_in-{ev['key']}", "cnlp_humaid_only"
+    else:
+        fold_in, fold_lo = "in_event", f"loeo-{ev['key']}"
+    seeds = sorted(set(seeds_available(cfg, model, fold_in)) &
+                   set(seeds_available(cfg, model, fold_lo)))
     if not seeds:
         return None
     deltas, draws, f_in_all, f_lo_all = [], [], [], []
     info = {}
     for s in seeds:
-        a = pd.read_csv(prediction_path(cfg, model, "in_event", s), dtype={"tweet_id": str})
-        b = pd.read_csv(prediction_path(cfg, model, f"loeo-{ev['key']}", s), dtype={"tweet_id": str})
-        a = a[(a.event == ev["key"]) & (a.true_label != lab["hidden"])]
-        b = b[(b.event == ev["key"]) & (b.true_label != lab["hidden"])]
+        a = pd.read_csv(prediction_path(cfg, model, fold_in, s), dtype={"tweet_id": str})
+        b = pd.read_csv(prediction_path(cfg, model, fold_lo, s), dtype={"tweet_id": str})
+        a = a[(a.event == ev["key"]) & (a.true_label != lab["hidden"])].copy()
+        b = b[(b.event == ev["key"]) & (b.true_label != lab["hidden"])].copy()
+        if dataset == "crisisnlp":
+            a["pred_label"] = collapse_predictions(a.pred_label, cfg)
+            b["pred_label"] = collapse_predictions(b.pred_label, cfg)
         m = a[["tweet_id", "true_label", "pred_label"]].merge(
             b[["tweet_id", "pred_label"]], on="tweet_id", suffixes=("_in", "_lo"), validate="one_to_one")
         if len(m) != len(a) or len(m) != len(b):
@@ -55,7 +70,9 @@ def event_drop(cfg, model, ev, metric, rng):
         n_urgent = int((m.true_label == lab["urgent"]).sum())
         info = {"n_test": len(m), "n_classes": len(classes), "n_urgent": n_urgent}
         if metric == "macro_f1":
-            cc = np.array([vocab.index(c) for c in classes])
+            if not classes:
+                return {**info, "delta": np.nan, "note": "no class with enough test tweets"}
+            cc = np.array([vocab.index(c) for c in classes], dtype=int)
             score = lambda tt, pp: macro_f1_codes(tt, pp, cc, n_codes)
         else:
             if n_urgent < mcfg["min_urgent_test_count"]:
@@ -81,25 +98,33 @@ def event_drop(cfg, model, ev, metric, rng):
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True)
-    ap.add_argument("--metric", nargs="+", default=["macro_f1", "urgent_recall"])
+    ap.add_argument("--metric", nargs="+", default=None,
+                    help="default: macro_f1 urgent_recall (HumAID), macro_f1 (CrisisNLP)")
+    ap.add_argument("--dataset", choices=["humaid", "crisisnlp"], default="humaid")
     ap.add_argument("--config", default=None)
     args = ap.parse_args(argv)
     cfg = load_config(args.config)
-    events = load_events(cfg)
+    cn = args.dataset == "crisisnlp"
+    events = load_crisisnlp_events(cfg) if cn else load_events(cfg)
+    metrics = args.metric or (["macro_f1"] if cn else ["macro_f1", "urgent_recall"])
+    if cn and metrics != ["macro_f1"]:
+        ap.error("CrisisNLP uses macro-F1 only")
+    suffix = "__crisisnlp" if cn else ""
+    folds_used = "cnlp_in-*__seed*.csv and cnlp_humaid_only__seed*.csv" if cn else "in_event__seed*.csv and loeo-*__seed*.csv"
     tables = Path(cfg["paths"]["tables"]); tables.mkdir(parents=True, exist_ok=True)
-    for metric in args.metric:
+    for metric in metrics:
         rng = np.random.default_rng(cfg["bootstrap"]["random_state"])
         rows = []
         for ev in events:
-            r = event_drop(cfg, args.model, ev, metric, rng)
+            r = event_drop(cfg, args.model, ev, metric, rng, args.dataset)
             if r is None:
                 print(f"  {ev['key']}: no matching prediction files, skipped")
                 continue
             rows.append({"event": ev["key"], "type": ev["type"], "income": ev["income"],
-                         "comparison": ev["comparison"], **r})
-        out = tables / f"rq1_event_drops__{args.model}__{metric}.csv"
+                         "comparison": ev.get("comparison", True), **r})
+        out = tables / f"rq1_event_drops__{args.model}__{metric}{suffix}.csv"
         pd.DataFrame(rows).to_csv(out, index=False)
-        print(f"Wrote {out}  (source: {Path(cfg['paths']['predictions']) / args.model}/in_event__seed*.csv and loeo-*__seed*.csv)")
+        print(f"Wrote {out}  (source: {Path(cfg['paths']['predictions']) / args.model}/{folds_used})")
     return 0
 
 

@@ -30,10 +30,14 @@ python -m pytest -q                        # runs the whole pipeline on syntheti
 |---|---|---|
 | Download HumAID | `python scripts/download_humaid.py` | `data/raw/humaid/<event>/{train,dev,test}.json` |
 | Build HumAID | `python -m src.data.build_humaid --strict` | `data/processed/humaid.parquet`, counts tables |
+| Download CrisisNLP | `python scripts/download_crisisbench.py` | `data/raw/crisisbench/{train,dev,test}.json` |
+| Build CrisisNLP | `python -m src.data.build_crisisnlp --strict` | `data/processed/crisisnlp.parquet`, counts tables |
 | Train one run | `python -m src.train --model tfidf_lr --fold loeo-kerala_fl_2018 --seed 0` | `results/predictions/<model>/<fold>__seed<k>.csv` |
 | Train all folds | `python -m src.train --model tfidf_lr --all-folds --seed 0` | 1 in-event + 19 leave-one-event-out runs |
+| CrisisNLP folds | `python -m src.train --model tfidf_lr --crisisnlp-folds --seed 0` | 1 HumAID-only + 9 in-event runs |
 | RQ1 per-event drops | `python -m analysis.rq1_bootstrap --model tfidf_lr` | `results/tables/rq1_event_drops__*.csv` |
 | RQ1 pooled gap | `python -m analysis.rq1_meta_regression --model tfidf_lr` | `results/tables/rq1_gap__*.csv` |
+| CrisisNLP check | add `--dataset crisisnlp` to the two commands above (macro-F1 only) | `*__crisisnlp.csv` |
 | Forest plot | `python -m analysis.rq1_forest_plot --model tfidf_lr --metric macro_f1` | `results/figures/rq1_forest__*.png` |
 | R cross-check | `Rscript analysis/rq1_meta_regression.R results/tables/rq1_event_drops__tfidf_lr__macro_f1.csv` | printed `metafor` fit |
 
@@ -43,9 +47,14 @@ python -m pytest -q                        # runs the whole pipeline on syntheti
   tweets in 10 humanitarian classes. Downloaded from the authors' Hugging Face release
   ([QCRI/HumAID-events](https://huggingface.co/datasets/QCRI/HumAID-events), CC BY-NC-SA 4.0).
   Each disaster is labeled with the World Bank income group of the affected country (`configs/events.yaml`).
-- **CrisisNLP** (Imran et al., LREC 2016): nine 2013–2015 disasters used as an external check.
+- **CrisisNLP** (Imran et al., LREC 2016): nine 2013–2015 disasters (7 LMIC, 2 HIC) used as an
+  external check, 23,844 English tweets. Taken from the CrisisBench release
+  ([QCRI/CrisisBench-english](https://huggingface.co/datasets/QCRI/CrisisBench-english), CC BY-NC-SA 4.0),
+  where the labels are already mapped to a common scheme (Alam et al., ICWSM 2021). We map those
+  classes to HumAID's (`crisisnlp.label_map` in `configs/default.yaml`) and make a seeded,
+  stratified 70/30 split per event (`configs/crisisnlp_events.yaml`).
 
-`scripts/make_synthetic_humaid.py` creates fake data in the same layout for tests and dry runs.
+`scripts/make_synthetic_humaid.py` and `scripts/make_synthetic_crisisbench.py` create fake data in the same layout for tests and dry runs.
 
 GPU runs (DistilBERT): see [docs/compute.md](docs/compute.md) for Kaggle, Colab and Rutgers iLab.
 

@@ -26,8 +26,15 @@ def jaccard(a: set[str], b: set[str]) -> float:
 
 
 def cross_event_duplicates(df: pd.DataFrame, text_col: str = "text", k: int = 3,
-                           threshold: float = 0.8, num_perm: int = 128) -> list[tuple[int, int, float]]:
-    """Return (index_a, index_b, jaccard) for verified near-duplicate pairs across events."""
+                           threshold: float = 0.8, num_perm: int = 128,
+                           scope: str = "cross") -> list[tuple[int, int, float]]:
+    """Return (index_a, index_b, jaccard) for verified near-duplicate pairs.
+
+    scope="cross" (default) keeps pairs from different events, "within" pairs from the same
+    event (used for CrisisNLP before its 70/30 split), "all" keeps both.
+    """
+    if scope not in ("cross", "within", "all"):
+        raise ValueError(scope)
     sh = {i: shingles(t, k) for i, t in zip(df.index, df[text_col])}
     # LSH is used only to find candidates. A looser LSH threshold avoids missing true pairs
     # near the cut-off; every candidate is then checked with the exact Jaccard below.
@@ -44,7 +51,10 @@ def cross_event_duplicates(df: pd.DataFrame, text_col: str = "text", k: int = 3,
     for i, m in sigs.items():
         for j in lsh.query(m):
             j = int(j)
-            if j <= i or events[i] == events[j]:
+            if j <= i:
+                continue
+            same = events[i] == events[j]
+            if (scope == "cross" and same) or (scope == "within" and not same):
                 continue
             jac = jaccard(sh[i], sh[j])          # verify: LSH gives candidates only
             if jac >= threshold:

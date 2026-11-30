@@ -9,7 +9,12 @@ results/tables/rq1_gap__<model>__<metric>.csv with one row per analysis:
   eq_fl_only      earthquakes and floods only (5 LMIC vs 4 HIC)
   no_irma         without Hurricane Irma
   drop_<event>    leaving out each event in turn
-  crisisnlp       (added later, task 3/6)
+  crisisnlp       the main fit on the 9 CrisisNLP events (if rq1_bootstrap --dataset crisisnlp has run)
+
+    python -m analysis.rq1_meta_regression --model tfidf_lr --dataset crisisnlp
+fits the CrisisNLP events on their own (main + leave each event out) and writes
+results/tables/rq1_gap__<model>__macro_f1__crisisnlp.csv. With 2 HIC events, both earthquakes,
+the LMIC coefficient there is identified by the earthquake contrast only (2 HIC vs 2 LMIC).
 The gap is the 'lmic' coefficient: how many more points LMIC events lose than HIC events of
 the same disaster type. Positive = LMIC events lose more.
 """
@@ -33,6 +38,11 @@ def fit_gap(d: pd.DataFrame, vi_floor: float) -> dict:
     r["n_lmic"] = int((d.income == "LMIC").sum())
     r["n_hic"] = int((d.income == "HIC").sum())
     return r
+
+
+def load_drops(path: Path) -> pd.DataFrame:
+    d = pd.read_csv(path)
+    return d[d.comparison & d.delta.notna() & d.income.isin(["HIC", "LMIC"])].reset_index(drop=True)
 
 
 def exact_permutation_p(d: pd.DataFrame, vi_floor: float) -> tuple[float, int]:
@@ -65,20 +75,29 @@ def verdict(lo: float, hi: float, threshold: float) -> str:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True)
-    ap.add_argument("--metric", nargs="+", default=["macro_f1", "urgent_recall"])
+    ap.add_argument("--metric", nargs="+", default=None)
+    ap.add_argument("--dataset", choices=["humaid", "crisisnlp"], default="humaid")
     ap.add_argument("--config", default=None)
     args = ap.parse_args(argv)
+    cn = args.dataset == "crisisnlp"
+    metrics = args.metric or (["macro_f1"] if cn else ["macro_f1", "urgent_recall"])
+    suffix = "__crisisnlp" if cn else ""
     cfg = load_config(args.config)
     mr = cfg["meta_regression"]
     tables = Path(cfg["paths"]["tables"])
 
-    for metric in args.metric:
-        src = tables / f"rq1_event_drops__{args.model}__{metric}.csv"
-        d = pd.read_csv(src)
-        d = d[d.comparison & d.delta.notna() & d.income.isin(["HIC", "LMIC"])].reset_index(drop=True)
-        subsets = {"main": d,
-                   "eq_fl_only": d[d.type.isin(["earthquake", "flood"])],
-                   "no_irma": d[d.event != "irma_hu_2017"]}
+    for metric in metrics:
+        src = tables / f"rq1_event_drops__{args.model}__{metric}{suffix}.csv"
+        d = load_drops(src)
+        if cn:
+            subsets = {"main": d}
+        else:
+            subsets = {"main": d,
+                       "eq_fl_only": d[d.type.isin(["earthquake", "flood"])],
+                       "no_irma": d[d.event != "irma_hu_2017"]}
+            cn_src = tables / f"rq1_event_drops__{args.model}__{metric}__crisisnlp.csv"
+            if cn_src.exists():
+                subsets["crisisnlp"] = load_drops(cn_src)
         subsets.update({f"drop_{e}": d[d.event != e] for e in d.event})
         rows = []
         for name, sub in subsets.items():
@@ -92,11 +111,11 @@ def main(argv=None) -> int:
         p, n_perm = exact_permutation_p(d, mr["vi_floor"])
         out["perm_p_one_sided"] = np.where(out.analysis == "main", p, np.nan)
         out["perm_n_arrangements"] = np.where(out.analysis == "main", n_perm, np.nan)
-        path = tables / f"rq1_gap__{args.model}__{metric}.csv"
+        path = tables / f"rq1_gap__{args.model}__{metric}{suffix}.csv"
         out.to_csv(path, index=False)
 
         m = out.iloc[0]
-        print(f"\n[{args.model} | {metric}] source: {src.name}")
+        print(f"\n[{args.model} | {metric}{' | CrisisNLP' if cn else ''}] source: {src.name}")
         print(f"  Gap (LMIC minus HIC transfer drop, adjusted for type): {100*m.estimate:+.1f} points, "
               f"95% CI [{100*m.ci_lo:+.1f}, {100*m.ci_hi:+.1f}]  "
               f"(k={int(m.k)}: {int(m.n_lmic)} LMIC, {int(m.n_hic)} HIC; tau^2={m.tau2:.5f})")

@@ -1,0 +1,5 @@
+a,b,jaccard,kind
+2461,3907,0.8,within_event
+5174,8647,0.8182,within_event
+6447,14439,1.0,within_event
+10376,23101,0.8571,within_event

@@ -2,13 +2,14 @@
 
 paths:
   raw_humaid: data/raw/humaid          # HumAID event-wise download, unpacked here
-  raw_crisisnlp: data/raw/crisisnlp    # CrisisNLP labeled sets (task 3)
+  raw_crisisnlp: data/raw/crisisbench  # CrisisBench-english humanitarian {train,dev,test}.json (task 3)
   processed: data/processed
   predictions: results/predictions     # one CSV per (model, fold, seed)
   tables: results/tables
   figures: results/figures
   runs_log: results/runs.csv
   events: configs/events.yaml
+  crisisnlp_events: configs/crisisnlp_events.yaml
 
 seeds: [0, 1, 2]
 
@@ -39,6 +40,27 @@ preprocess:
     # When two tweets from DIFFERENT events are near-duplicates, the copy in the
     # lower-priority split is removed. A test tweet is never removed.
     split_priority: [test, dev, train]
+
+crisisnlp:                     # external check (task 3)
+  sources: [crisisnlp-cf, crisisnlp-volunteers]
+  test_share: 0.3              # seeded stratified 70/30 split per event
+  split_seed: 0
+  # CrisisBench humanitarian class -> HumAID class. CrisisBench has no other_relevant_information
+  # (its benchmark splits exclude that class), so a predicted other_relevant_information can never
+  # match a true label and counts as an error. response_efforts ("all info about responders")
+  # and donation_and_volunteering both map to HumAID's rescue_volunteering_or_donation_effort.
+  label_map:
+    caution_and_advice: caution_and_advice
+    displaced_and_evacuations: displaced_people_and_evacuations
+    donation_and_volunteering: rescue_volunteering_or_donation_effort
+    response_efforts: rescue_volunteering_or_donation_effort
+    infrastructure_and_utilities_damage: infrastructure_and_utility_damage
+    injured_or_dead_people: injured_or_dead_people
+    missing_and_found_people: missing_or_found_people     # hidden class: never trained on
+    not_humanitarian: not_humanitarian
+    requests_or_needs: requests_or_urgent_needs
+    sympathy_and_support: sympathy_and_support
+  no_match_label: __no_match__ # what an unmappable prediction becomes before scoring
 
 metrics:
   min_class_test_count: 5      # macro-F1 uses each event's classes with >= 5 test tweets
