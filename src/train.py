@@ -6,6 +6,9 @@
     python -m src.train --model tfidf_lr --crisisnlp-folds --seed 0  # 1 HumAID-only + 9 CrisisNLP in-event
 
 A run whose prediction file already exists is skipped, so an interrupted batch can be resumed.
+--save-model also saves the fitted model to paths.models/<model>/<fold>__seed<k>/ (DistilBERT only;
+needed for in_event and the loeo-<event> folds of the 12 RQ3 events). A skipped run saves nothing, so
+run the folds whose models you need with --save-model before the rest.
 Output: results/predictions/<model>/<fold>__seed<k>.csv with the columns
     tweet_id, event, split, true_label, pred_label, logit_<class>..., model, fold, seed
 """
@@ -45,8 +48,12 @@ def build_model(name: str, cfg: dict):
     raise ValueError(name)
 
 
+def model_dir(cfg: dict, model_name: str, fold: str, seed: int) -> Path:
+    return Path(cfg["paths"]["models"]) / model_name / f"{fold}__seed{seed}"
+
+
 def run_one(cfg: dict, df: pd.DataFrame, model_name: str, fold: str, seed: int,
-            overwrite: bool = False) -> Path:
+            overwrite: bool = False, save_model: bool = False) -> Path:
     out = prediction_path(cfg, model_name, fold, seed)
     if out.exists() and not overwrite:
         print(f"skip  {out} (exists)")
@@ -59,6 +66,10 @@ def run_one(cfg: dict, df: pd.DataFrame, model_name: str, fold: str, seed: int,
     model.fit(train.text.tolist(), train.label.tolist(), dev.text.tolist(), dev.label.tolist(), seed=seed)
     pred, scores = model.predict(test.text.tolist())
     wall = time.time() - t0
+    if save_model:
+        if not hasattr(model, "save"):
+            raise ValueError(f"--save-model: {model_name} has no save() method")
+        print(f"saved {model.save(model_dir(cfg, model_name, fold, seed))}")
 
     res = pd.DataFrame({"tweet_id": test.tweet_id, "event": test.event, "split": test.split,
                         "true_label": test.label, "pred_label": pred})
@@ -93,6 +104,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--crisisnlp-data", default=None, help="default: data/processed/crisisnlp.parquet")
     ap.add_argument("--config", default=None)
     ap.add_argument("--overwrite", action="store_true")
+    ap.add_argument("--save-model", action="store_true", help="also save the fitted model to paths.models")
     args = ap.parse_args(argv)
     if not (args.fold or args.all_folds or args.crisisnlp_folds):
         ap.error("give --fold, --all-folds or --crisisnlp-folds")
@@ -110,7 +122,7 @@ def main(argv: list[str] | None = None) -> int:
         df = pd.concat([df, cn[df.columns]], ignore_index=True)
     for seed in args.seed:
         for fold in folds:
-            run_one(cfg, df, args.model, fold, seed, args.overwrite)
+            run_one(cfg, df, args.model, fold, seed, args.overwrite, args.save_model)
     return 0
 
 

@@ -100,6 +100,10 @@ models:
     batch_size: 32
     warmup_ratio: 0.1
     fp16: true
+    # not in the locked list; fixed here so every run uses the same values (Hugging Face Trainer defaults)
+    weight_decay: 0.0
+    max_grad_norm: 1.0
+    eval_batch_size: 256         # inference only; does not change results
 
 rq2:                           # task 9 (Shweta's part): shift, code-mixing, clustering
   shift:
