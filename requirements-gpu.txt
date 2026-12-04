@@ -1,5 +1,5 @@
 # GPU / deep-learning extras: DistilBERT, sentence embeddings, explanations (tasks 4-9)
-torch>=2.2
+torch>=2.3
 transformers>=4.40
 accelerate>=0.30
 sentence-transformers>=2.7
