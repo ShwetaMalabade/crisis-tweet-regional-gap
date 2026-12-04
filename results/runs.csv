@@ -89,3 +89,4 @@ knn_emb,cnlp_in-pakistan_fl_2014,0,53910,304,0.7,0.5332,nan,e2ad128
 knn_emb,cnlp_in-odile_hu_2014,0,53847,256,0.7,0.4762,nan,e2ad128
 knn_emb,cnlp_in-hagupit_ty_2014,0,57974,2017,1.8,0.3109,0.1765,e2ad128
 knn_emb,cnlp_in-pam_cy_2015,0,54547,553,0.9,0.654,nan,e2ad128
+distilbert,loeo-kerala_fl_2018,0,47683,1582,357.1,0.6225,0.6838,a593f76
