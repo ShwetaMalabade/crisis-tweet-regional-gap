@@ -6,7 +6,9 @@ GPU. Weight decay and gradient clipping are not part of the locked list; their v
 the same config block so every run uses the same ones.
 
 Loss: cross-entropy weighted by inverse class frequency on this run's training labels,
-w_c = n / (K * n_c) (the same balanced weighting as the other models).
+w_c = n / (K * n_c) (the same balanced weighting as the other models). With per-example
+`sample_weight` s_i (RQ3 reweighting) each example counts w_{y_i} * s_i and a batch's loss is
+sum(w_{y_i} s_i l_i) / sum(w_{y_i} s_i), which equals the unweighted loss when every s_i = 1.
 Dev data is only used to print macro-F1 after each epoch (no early stopping; 3 epochs are locked).
 scores() returns raw logits, one column per class in classes_ (sorted label names).
 
@@ -68,7 +70,7 @@ class DistilBERTClassifier(TextClassifier):
 
     # ---- training ------------------------------------------------------------------------
     def fit(self, texts, labels, dev_texts=None, dev_labels=None, seed=0, epochs: int | None = None,
-            batch_size: int | None = None):
+            batch_size: int | None = None, sample_weight=None):
         """Fine-tune on (texts, labels). If a model is already loaded (see load()), training
         continues from it with its class set; otherwise a fresh model is built from `pretrained`.
         `epochs` / `batch_size` override the locked values (used only by the labeling budget)."""
@@ -91,13 +93,20 @@ class DistilBERTClassifier(TextClassifier):
         present = counts > 0
         w = np.zeros(len(self.classes_))
         w[present] = len(y) / (present.sum() * counts[present])
-        loss_fn = torch.nn.CrossEntropyLoss(weight=torch.tensor(w, dtype=torch.float32, device=self.device))
+        class_w = torch.tensor(w, dtype=torch.float32, device=self.device)
+        loss_fn = torch.nn.CrossEntropyLoss(weight=class_w)
+        if sample_weight is not None:
+            sw = torch.tensor(np.asarray(sample_weight, dtype=np.float32))
+            if sw.shape != (len(y),) or not torch.all(sw > 0):
+                raise ValueError("sample_weight must be positive, one value per training example")
+        else:
+            sw = torch.ones(len(y))
 
         ids, mask = self._encode(texts)
         bs = batch_size or self.settings["batch_size"]
         n_epochs = epochs or self.settings["epochs"]
         gen = torch.Generator().manual_seed(seed)
-        loader = DataLoader(TensorDataset(ids, mask, y), batch_size=bs, shuffle=True, generator=gen)
+        loader = DataLoader(TensorDataset(ids, mask, y, sw), batch_size=bs, shuffle=True, generator=gen)
 
         no_decay = ("bias", "LayerNorm.weight")
         params = [
@@ -116,12 +125,17 @@ class DistilBERTClassifier(TextClassifier):
         for epoch in range(1, n_epochs + 1):
             self.model.train()
             running = 0.0
-            for b_ids, b_mask, b_y in loader:
+            for b_ids, b_mask, b_y, b_sw in loader:
                 b_ids, b_mask, b_y = b_ids.to(self.device), b_mask.to(self.device), b_y.to(self.device)
                 opt.zero_grad(set_to_none=True)
                 with torch.autocast(device_type=self.device.type, dtype=torch.float16, enabled=self.use_amp):
                     logits = self.model(input_ids=b_ids, attention_mask=b_mask).logits
-                loss = loss_fn(logits.float(), b_y)
+                if sample_weight is None:
+                    loss = loss_fn(logits.float(), b_y)
+                else:
+                    per_ex = torch.nn.functional.cross_entropy(logits.float(), b_y, reduction="none")
+                    wt = class_w[b_y] * b_sw.to(self.device)
+                    loss = (wt * per_ex).sum() / wt.sum()
                 scaler.scale(loss).backward()
                 scaler.unscale_(opt)
                 torch.nn.utils.clip_grad_norm_(self.model.parameters(), self.settings["max_grad_norm"])

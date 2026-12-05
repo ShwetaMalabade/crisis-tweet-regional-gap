@@ -127,3 +127,5 @@ rq3:                           # tasks 7-8 (Dharm): the 12 events of the gap-clo
   events: [ecuador_eq_2016, mexico_eq_2017, pakistan_eq_2019, srilanka_fl_2017, kerala_fl_2018, idai_cy_2019,
            italy_eq_2016, kaikoura_eq_2016, maryland_fl_2018, midwest_fl_2019, florence_hu_2018, maria_hu_2017]
   budgets: [10, 50, 100]
+  reweighting:                 # task 7: group weights make HIC and LMIC training events weigh the same in total
+    mixed_weight: 1.0          # Hurricane Matthew (income: mixed) counts in neither group

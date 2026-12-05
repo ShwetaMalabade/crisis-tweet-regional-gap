@@ -3,6 +3,8 @@
 Fold names:
     in_event         train on the training splits of all 19 events; test on every event's test split
     loeo-<event>     train on the training splits of the other 18 events; test on <event>'s test split
+    rw-<event>       same data as loeo-<event>; training examples get group weights (RQ3 reweighting,
+                     src/fixes/reweighting.py)
     cnlp_in-<event>  CrisisNLP check (section 5.4): HumAID train splits of all 19 events + the CrisisNLP
                      event's 70% train part; test on that event's 30% test part
     cnlp_humaid_only CrisisNLP check: HumAID train splits only (same training data as in_event);
@@ -61,8 +63,8 @@ def get_fold(df: pd.DataFrame, fold: str, hidden_label: str) -> tuple[pd.DataFra
     if fold == "in_event":
         train_events = set(df.event)
         test = df[df.split == "test"]
-    elif fold.startswith("loeo-"):
-        held_out = fold[len("loeo-"):]
+    elif fold.startswith(("loeo-", "rw-")):          # rw-<event>: same rows, reweighted in training (task 7)
+        held_out = fold.split("-", 1)[1]
         if held_out not in set(df.event):
             raise ValueError(f"Unknown event in fold name: {held_out}")
         train_events = set(df.event) - {held_out}

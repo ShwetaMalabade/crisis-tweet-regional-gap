@@ -8,6 +8,7 @@ checkpoints/
 wandb/
 results/predictions/
 results/runs_seed*.csv
+results/runs_rw_seed*.csv
 /logs/
 
 # ---- Python ----

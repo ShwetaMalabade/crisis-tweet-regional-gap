@@ -15,6 +15,7 @@ Output: results/predictions/<model>/<fold>__seed<k>.csv with the columns
 from __future__ import annotations
 
 import argparse
+import inspect
 import sys
 import time
 from pathlib import Path
@@ -26,6 +27,7 @@ from src.data.build_crisisnlp import load_crisisnlp_events
 from src.data.crisisnlp_labels import collapse_predictions
 from src.data.folds import crisisnlp_fold_names, fold_names, get_fold, is_crisisnlp_fold
 from src.eval.metrics import eval_classes, macro_f1, recall_of
+from src.fixes.reweighting import describe, group_weights, is_reweighting_fold
 from src.utils import load_config, load_events, log_run, prediction_path, set_seed, git_commit
 
 MODELS = ("tfidf_lr", "w2v_lr", "knn_emb", "distilbert")
@@ -63,7 +65,13 @@ def run_one(cfg: dict, df: pd.DataFrame, model_name: str, fold: str, seed: int,
     train, dev, test = get_fold(df, fold, lab["hidden"])
     t0 = time.time()
     model = build_model(model_name, cfg)
-    model.fit(train.text.tolist(), train.label.tolist(), dev.text.tolist(), dev.label.tolist(), seed=seed)
+    fit_kw = {}
+    if is_reweighting_fold(fold):                     # RQ3(a): group-balanced reweighting
+        if "sample_weight" not in inspect.signature(model.fit).parameters:
+            raise ValueError(f"{model_name} does not support sample weights (needed for {fold})")
+        fit_kw["sample_weight"] = group_weights(train, cfg)
+        print(f"group weights  {describe(train, fit_kw['sample_weight'])}")
+    model.fit(train.text.tolist(), train.label.tolist(), dev.text.tolist(), dev.label.tolist(), seed=seed, **fit_kw)
     pred, scores = model.predict(test.text.tolist())
     wall = time.time() - t0
     if save_model:
@@ -96,7 +104,7 @@ def run_one(cfg: dict, df: pd.DataFrame, model_name: str, fold: str, seed: int,
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True, choices=MODELS)
-    ap.add_argument("--fold", help="in_event or loeo-<event key>")
+    ap.add_argument("--fold", help="in_event, loeo-<event key>, rw-<event key> (reweighted) or a CrisisNLP fold")
     ap.add_argument("--all-folds", action="store_true", help="in_event + the 19 loeo-<event> folds")
     ap.add_argument("--crisisnlp-folds", action="store_true", help="cnlp_humaid_only + the 9 cnlp_in-<event> folds")
     ap.add_argument("--seed", type=int, nargs="+", default=[0])

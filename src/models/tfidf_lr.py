@@ -14,11 +14,11 @@ class TfidfLR(TextClassifier):
                                    sublinear_tf=sublinear_tf, lowercase=True)
         self.C, self.max_iter = C, max_iter
 
-    def fit(self, texts, labels, dev_texts=None, dev_labels=None, seed=0):
+    def fit(self, texts, labels, dev_texts=None, dev_labels=None, seed=0, sample_weight=None):
         X = self.vec.fit_transform(texts)
         self.clf = LogisticRegression(C=self.C, max_iter=self.max_iter, class_weight="balanced",
                                       random_state=seed)
-        self.clf.fit(X, labels)
+        self.clf.fit(X, labels, sample_weight=sample_weight)   # multiplies the balanced class weights
         self.classes_ = list(self.clf.classes_)
         return self
 
