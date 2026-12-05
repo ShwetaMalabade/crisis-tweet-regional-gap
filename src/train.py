@@ -54,6 +54,32 @@ def model_dir(cfg: dict, model_name: str, fold: str, seed: int) -> Path:
     return Path(cfg["paths"]["models"]) / model_name / f"{fold}__seed{seed}"
 
 
+def write_predictions(cfg: dict, model_name: str, fold: str, seed: int, test: pd.DataFrame, pred, scores,
+                      classes, train_size: int, wall: float) -> Path:
+    """Write the prediction file (standard format) and add one line to the run log."""
+    lab = cfg["labels"]
+    out = prediction_path(cfg, model_name, fold, seed)
+    res = pd.DataFrame({"tweet_id": test.tweet_id, "event": test.event, "split": test.split,
+                        "true_label": test.label, "pred_label": pred})
+    logits = pd.DataFrame(scores, columns=[f"logit_{c}" for c in classes])
+    res = pd.concat([res.reset_index(drop=True), logits], axis=1)
+    res["model"], res["fold"], res["seed"] = model_name, fold, seed
+    out.parent.mkdir(parents=True, exist_ok=True)
+    res.to_csv(out, index=False)
+
+    # Summary numbers for the run log (pooled over the fold's test rows, hidden class excluded)
+    r = res[res.true_label != lab["hidden"]].copy()
+    if is_crisisnlp_fold(fold):   # score in the shared label space
+        r["pred_label"] = collapse_predictions(r.pred_label, cfg)
+    ev_classes = eval_classes(r.true_label, cfg["metrics"]["min_class_test_count"], {lab["hidden"], lab["drop"]})
+    log_run(cfg, {"model": model_name, "fold": fold, "seed": seed, "train_size": train_size,
+                  "test_size": len(test), "wall_time_s": round(wall, 1),
+                  "macro_f1": round(macro_f1(r.true_label.values, r.pred_label.values, ev_classes), 4),
+                  "urgent_recall": round(recall_of(r.true_label.values, r.pred_label.values, lab["urgent"]), 4),
+                  "git_commit": git_commit()})
+    return out
+
+
 def run_one(cfg: dict, df: pd.DataFrame, model_name: str, fold: str, seed: int,
             overwrite: bool = False, save_model: bool = False) -> Path:
     out = prediction_path(cfg, model_name, fold, seed)
@@ -79,24 +105,7 @@ def run_one(cfg: dict, df: pd.DataFrame, model_name: str, fold: str, seed: int,
             raise ValueError(f"--save-model: {model_name} has no save() method")
         print(f"saved {model.save(model_dir(cfg, model_name, fold, seed))}")
 
-    res = pd.DataFrame({"tweet_id": test.tweet_id, "event": test.event, "split": test.split,
-                        "true_label": test.label, "pred_label": pred})
-    logits = pd.DataFrame(scores, columns=[f"logit_{c}" for c in model.classes_])
-    res = pd.concat([res.reset_index(drop=True), logits], axis=1)
-    res["model"], res["fold"], res["seed"] = model_name, fold, seed
-    out.parent.mkdir(parents=True, exist_ok=True)
-    res.to_csv(out, index=False)
-
-    # Summary numbers for the run log (pooled over the fold's test rows, hidden class excluded)
-    r = res[res.true_label != lab["hidden"]].copy()
-    if is_crisisnlp_fold(fold):   # score in the shared label space
-        r["pred_label"] = collapse_predictions(r.pred_label, cfg)
-    classes = eval_classes(r.true_label, cfg["metrics"]["min_class_test_count"], {lab["hidden"], lab["drop"]})
-    log_run(cfg, {"model": model_name, "fold": fold, "seed": seed, "train_size": len(train),
-                  "test_size": len(test), "wall_time_s": round(wall, 1),
-                  "macro_f1": round(macro_f1(r.true_label.values, r.pred_label.values, classes), 4),
-                  "urgent_recall": round(recall_of(r.true_label.values, r.pred_label.values, lab["urgent"]), 4),
-                  "git_commit": git_commit()})
+    write_predictions(cfg, model_name, fold, seed, test, pred, scores, model.classes_, len(train), wall)
     print(f"done  {out}  train={len(train):,} test={len(test):,} {wall:.1f}s")
     return out
 

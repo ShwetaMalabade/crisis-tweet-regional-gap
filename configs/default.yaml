@@ -122,6 +122,20 @@ rq2:                           # task 9 (Shweta's part): shift, code-mixing, clu
     dbscan_eps_quantile: 0.5   # eps = this quantile of the distance to the min_samples-th neighbour
     top_terms: 8
     random_state: 0
+  attributions:                # task 9: IG + LIME on the urgent test tweets a saved loeo-<event> model misses
+    seeds: [0, 1, 2]           # the loeo models of the 12 rq3.events were saved for every seed (task 6)
+    top_k: 3                   # the k words with the largest positive attribution to the (wrong) predicted class
+    ig_steps: 50
+    ig_batch: 16
+    lime_samples: 1000
+    lime_features: 10
+    regional_min_count: 3      # "regional" word: >= 3 occurrences in the held-out event's tweets and
+    regional_ratio: 10         # a rate there >= 10x its rate in the training events (add-one smoothed)
+    min_word_count: 2          # the top-words table lists words that come up for >= 2 missed tweets
+    need_words: [need, needs, needed, needing, help, helping, please, pls, plz, urgent, urgently, emergency, sos,
+                 rescue, rescued, stranded, trapped, stuck, food, water, shelter, medicine, medicines, medical,
+                 supplies, donate, donation, donations, relief, volunteer, volunteers, evacuate, evacuation, boat,
+                 boats, contact, call, require, required, requirement, send, provide, save, aid, assistance]
 
 rq3:                           # tasks 7-8 (Dharm): the 12 events of the gap-closure experiments
   events: [ecuador_eq_2016, mexico_eq_2017, pakistan_eq_2019, srilanka_fl_2017, kerala_fl_2018, idai_cy_2019,
@@ -129,3 +143,9 @@ rq3:                           # tasks 7-8 (Dharm): the 12 events of the gap-clo
   budgets: [10, 50, 100]
   reweighting:                 # task 7: group weights make HIC and LMIC training events weigh the same in total
     mixed_weight: 1.0          # Hurricane Matthew (income: mixed) counts in neither group
+  budget:                      # task 8: fine-tune the saved loeo-<event> model on k tweets of <event>'s train split
+    methods: [random, centroid]   # random (seeded) or nearest tweet to each of k k-means centroids (MiniLM)
+    epochs: 1
+    max_batch_size: 32         # batch = min(32, k)
+    warmup_steps: 0            # 1-4 steps per run: floor(0.1 * steps) = 0 (ceil would make step 1 a no-op)
+    kmeans_n_init: 10

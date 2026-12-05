@@ -9,6 +9,7 @@ wandb/
 results/predictions/
 results/runs_seed*.csv
 results/runs_rw_seed*.csv
+results/runs_budget_seed*.csv
 /logs/
 
 # ---- Python ----

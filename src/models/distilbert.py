@@ -70,10 +70,12 @@ class DistilBERTClassifier(TextClassifier):
 
     # ---- training ------------------------------------------------------------------------
     def fit(self, texts, labels, dev_texts=None, dev_labels=None, seed=0, epochs: int | None = None,
-            batch_size: int | None = None, sample_weight=None):
+            batch_size: int | None = None, sample_weight=None, warmup_steps: int | None = None):
         """Fine-tune on (texts, labels). If a model is already loaded (see load()), training
         continues from it with its class set; otherwise a fresh model is built from `pretrained`.
-        `epochs` / `batch_size` override the locked values (used only by the labeling budget)."""
+        `epochs` / `batch_size` / `warmup_steps` override the locked values (used only by the
+        labeling budget, where a run has 1-4 steps and ceil(0.1 * steps) = 1 warmup step would
+        give the first step learning rate 0)."""
         import torch
         from torch.utils.data import DataLoader, TensorDataset
         from transformers import get_linear_schedule_with_warmup
@@ -117,7 +119,8 @@ class DistilBERTClassifier(TextClassifier):
         ]
         opt = torch.optim.AdamW(params, lr=self.settings["learning_rate"])
         total = n_epochs * len(loader)
-        sched = get_linear_schedule_with_warmup(opt, math.ceil(self.settings["warmup_ratio"] * total), total)
+        n_warm = math.ceil(self.settings["warmup_ratio"] * total) if warmup_steps is None else warmup_steps
+        sched = get_linear_schedule_with_warmup(opt, n_warm, total)
         scaler = torch.amp.GradScaler("cuda", enabled=self.use_amp)
 
         self._log(f"train n={len(y):,} classes={len(self.classes_)} epochs={n_epochs} batch={bs} "

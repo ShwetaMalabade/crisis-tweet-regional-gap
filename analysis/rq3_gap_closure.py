@@ -3,7 +3,8 @@
 Reads the meta-regression outputs results/tables/rq1_gap__<model>__<metric>__<tag>.csv:
     before: tag __rq3_loeo  (plain LOEO models, refit on the 12 RQ3 events)
     after:  tag __rw (reweighting, task 7) and __budget-<method>-k<k> (labeling budget, task 8) when present
-Writes results/tables/rq3_gap_closure__<model>.csv. When gap_before's CI includes 0 the closure ratio is
+Writes results/tables/rq3_gap_closure__<model>.csv and results/figures/rq3_gap_closure__<model>.png
+(gap vs. labeling budget k for both selection methods, with the reweighting result beside it). When gap_before's CI includes 0 the closure ratio is
 unstable: the table flags it, and gap_after with its CI is the number to lead with.
 
     python -m analysis.rq3_gap_closure --model distilbert
@@ -60,6 +61,60 @@ def closure_table(cfg: dict, model: str) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+LABEL = {"macro_f1": "Macro-F1 gap (points)", "urgent_recall": "Urgent-recall gap (points)"}
+COLORS = {"random": "#4C72B0", "centroid": "#DD8452", "loeo": "#222222", "reweighting": "#8172B3"}
+
+
+def closure_figure(t: pd.DataFrame, out: Path) -> Path:
+    """One panel per metric: LMIC-minus-HIC gap with 95% CI at k = 0 (plain LOEO), 10, 50, 100 for both
+    selection methods, and the reweighted LOEO model at the right. Points above 0 = LMIC events lose more."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    plt.rcParams.update({"font.size": 9, "axes.labelsize": 9, "axes.titlesize": 9, "legend.fontsize": 8,
+                         "xtick.labelsize": 7, "ytick.labelsize": 7, "axes.spines.top": False,
+                         "axes.spines.right": False, "legend.frameon": False})
+    metrics = [m for m in METRICS if m in set(t.metric)]
+    fig, axes = plt.subplots(1, len(metrics), figsize=(7.2, 2.8), squeeze=False)
+    for ax, metric in zip(axes[0], metrics):
+        d = t[t.metric == metric]
+        b = d.iloc[0]
+        ks = sorted({int(f.split("k=")[1]) for f in d.fix if f.startswith("budget")})
+        xs = {0: 0, **{k: i + 1 for i, k in enumerate(ks)}}
+        x_rw = len(ks) + 1.6
+        pts = lambda v: 100 * v
+        ax.axhline(0, color="#999999", lw=0.8, ls="--", zorder=0)
+        ax.errorbar(0, pts(b.gap_before), yerr=[[pts(b.gap_before - b.before_ci_lo)], [pts(b.before_ci_hi - b.gap_before)]],
+                    fmt="o", color=COLORS["loeo"], ms=5, capsize=2, lw=1.2, label="no fix (LOEO)")
+        for j, method in enumerate(["random", "centroid"]):
+            r = d[d.fix.str.startswith(f"budget {method}")].copy()
+            if r.empty:
+                continue
+            r["k_"] = r.fix.str.split("k=").str[1].astype(int)
+            r = r.sort_values("k_")
+            x = [xs[k] + (j - 0.5) * 0.18 for k in r.k_]
+            ax.errorbar(x, pts(r.gap_after), yerr=[pts(r.gap_after - r.after_ci_lo), pts(r.after_ci_hi - r.gap_after)],
+                        fmt="o-", color=COLORS[method], ms=4, capsize=2, lw=1.2, label=f"{method} k tweets")
+        rw = d[d.fix == "reweighting"]
+        if len(rw):
+            r = rw.iloc[0]
+            ax.errorbar(x_rw, pts(r.gap_after), yerr=[[pts(r.gap_after - r.after_ci_lo)], [pts(r.after_ci_hi - r.gap_after)]],
+                        fmt="D", color=COLORS["reweighting"], ms=5, capsize=2, lw=1.2, label="reweighting")
+        ax.set_xticks([0, *[xs[k] for k in ks]] + ([x_rw] if len(rw) else []))
+        ax.set_xticklabels(["0", *[str(k) for k in ks]] + (["reweight"] if len(rw) else []))
+        ax.set_xlabel("Labelled tweets from the new event (k)")
+        ax.set_xlim(-0.6, x_rw + 0.6 if len(rw) else len(ks) + 0.6)
+        ax.set_ylabel(LABEL[metric])
+        ax.set_title(f"{'Macro-F1' if metric == 'macro_f1' else 'Urgent recall'}: {int(b.k)} events", loc="left")
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=len(labels), bbox_to_anchor=(0.5, -0.02))
+    fig.tight_layout(rect=(0, 0.08, 1, 1))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=300, bbox_inches="tight")
+    plt.close(fig)
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", default="distilbert")
@@ -73,13 +128,14 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     out = Path(cfg["paths"]["tables"]) / f"rq3_gap_closure__{a.model}.csv"
     t.to_csv(out, index=False)
+    fig = closure_figure(t, Path(cfg["paths"]["figures"]) / f"rq3_gap_closure__{a.model}.png")
     pts = lambda x: f"{100 * x:+.1f}"
     for r in t.itertuples():
         note = "  (gap_before CI includes 0: lead with gap_after, no closure ratio)" if r.before_ci_includes_0 else ""
         print(f"{r.metric:14s} {r.fix:22s} before {pts(r.gap_before)} [{pts(r.before_ci_lo)}, {pts(r.before_ci_hi)}]"
               f"  after {pts(r.gap_after)} [{pts(r.after_ci_lo)}, {pts(r.after_ci_hi)}]"
               f"  closure {r.closure:.2f}{note}")
-    print(f"Wrote {out}")
+    print(f"Wrote {out}\nWrote {fig}")
     return 0
 
 
