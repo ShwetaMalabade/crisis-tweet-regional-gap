@@ -1,0 +1,10 @@
+model,dataset,metric,shift,rho,ci_lo,ci_hi,k,n_valid_draws,source
+distilbert,humaid,macro_f1,jsd,-0.16428571428571426,-0.6448775582633385,0.3661444283046274,15,2000,rq1_event_drops__distilbert__macro_f1.csv
+distilbert,humaid,macro_f1,oov_rate,-0.05714285714285713,-0.6270736865984335,0.5099339012925967,15,2000,rq1_event_drops__distilbert__macro_f1.csv
+distilbert,humaid,macro_f1,nn_dist,-0.23571428571428568,-0.7318840579710147,0.4203041914294651,15,2000,rq1_event_drops__distilbert__macro_f1.csv
+distilbert,humaid,urgent_recall,jsd,0.09890109890109891,-0.5912046382798927,0.7387278775146416,13,2000,rq1_event_drops__distilbert__urgent_recall.csv
+distilbert,humaid,urgent_recall,oov_rate,-0.24725274725274726,-0.7752966355081359,0.3899586953425431,13,2000,rq1_event_drops__distilbert__urgent_recall.csv
+distilbert,humaid,urgent_recall,nn_dist,-0.2857142857142857,-0.7571526872374329,0.406219670966978,13,2000,rq1_event_drops__distilbert__urgent_recall.csv
+distilbert,crisisnlp,macro_f1,jsd,-0.5499999999999999,-0.9444571865443424,0.26956521739130435,9,2000,rq1_event_drops__distilbert__macro_f1__crisisnlp.csv
+distilbert,crisisnlp,macro_f1,oov_rate,0.2833333333333333,-0.5214912280701751,0.891916023166023,9,2000,rq1_event_drops__distilbert__macro_f1__crisisnlp.csv
+distilbert,crisisnlp,macro_f1,nn_dist,0.6666666666666667,-0.02652173913043402,0.982608695652174,9,2000,rq1_event_drops__distilbert__macro_f1__crisisnlp.csv
