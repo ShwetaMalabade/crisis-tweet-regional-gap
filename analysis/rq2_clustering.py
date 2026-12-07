@@ -1,6 +1,7 @@
 """RQ2: what are the tweets a model is unsure about on an unseen event?
 
-    python -m analysis.rq2_clustering --model tfidf_lr --seed 0      # later: --model distilbert
+    python -m analysis.rq2_clustering --model tfidf_lr --seed 0
+    python -m analysis.rq2_clustering --model distilbert --seed 0 1 2    # summary for every seed
 
 1. Pool the held-out test tweets of all 19 loeo-<event> prediction files (each tweet appears once,
    predicted by the model that never saw its event). Confidence = max softmax of the saved logits.
@@ -13,8 +14,12 @@
    precision, recall, F1 and the ARI of the binary split (that cluster vs rest) against hidden-vs-rest.
 5. LMIC-specific clusters: per cluster size, LMIC share and enrichment over the pool, top true labels
    and the most distinctive words (cluster word frequency vs pool, add-one smoothed).
-Outputs results/tables/rq2_clusters__<model>.csv, rq2_clustering_summary__<model>.csv, rq2_k_silhouette__<model>.csv,
-results/figures/rq2_clusters__<model>.png. Tweet texts are not written to results (use --show-examples).
+6. Per event and income group: the share of held-out tweets below the cut (the cut is set on the pool).
+With several seeds, steps 1-4 and 6 run for each seed; the clusters table, silhouette table and figure
+describe the first seed.
+Outputs results/tables/rq2_clusters__<model>.csv, rq2_clustering_summary__<model>.csv (one row per seed and
+method, with the pool's hidden-class count and LMIC shares), rq2_uncertain_share__<model>.csv,
+rq2_k_silhouette__<model>.csv, results/figures/rq2_clusters__<model>.png. Tweet texts are not written to results (use --show-examples).
 """
 from __future__ import annotations
 
@@ -109,23 +114,30 @@ def describe_clusters(unc: pd.DataFrame, labels: np.ndarray, method: str, hidden
     return pd.DataFrame(rows)
 
 
-def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--model", required=True)
-    ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--show-examples", type=int, default=0, help="print N example tweets per k-means cluster")
-    ap.add_argument("--config", default=None)
-    a = ap.parse_args(argv)
-    cfg = load_config(a.config)
+def uncertain_share(pool: pd.DataFrame, cut: float, model: str, seed: int) -> pd.DataFrame:
+    """Share of each event's (and each income group's) held-out tweets that fall below the cut."""
+    low = pool.confidence <= cut
+    rows = [{"level": "event", "event": e, "income": g.income.iloc[0], "n": len(g),
+             "n_uncertain": int(low[g.index].sum())} for e, g in pool.groupby("event")]
+    rows += [{"level": "income", "event": "", "income": inc, "n": len(g), "n_uncertain": int(low[g.index].sum())}
+             for inc, g in pool.groupby("income")]
+    out = pd.DataFrame(rows)
+    out["share_uncertain"] = out.n_uncertain / out.n
+    out.insert(0, "seed", seed)
+    out.insert(0, "model", model)
+    return out
+
+
+def cluster_seed(cfg, model: str, seed: int) -> dict:
+    """Steps 1-4 for one seed's prediction files."""
     c = cfg["rq2"]["clustering"]
     hidden = cfg["labels"]["hidden"]
-    tables, figs = Path(cfg["paths"]["tables"]), Path(cfg["paths"]["figures"])
-
-    pool, unc, cut = pool_uncertain(cfg, a.model, a.seed, c["confidence_quantile"])
+    pool, unc, cut = pool_uncertain(cfg, model, seed, c["confidence_quantile"])
     n_hid_pool, n_hid_unc = int((pool.true_label == hidden).sum()), int((unc.true_label == hidden).sum())
-    print(f"Pool: {len(pool):,} held-out tweets; uncertain (confidence <= {cut:.3f}): {len(unc):,}")
+    lmic_pool, lmic_unc = (pool.income == "LMIC").mean(), (unc.income == "LMIC").mean()
+    print(f"\n[seed {seed}] Pool: {len(pool):,} held-out tweets; uncertain (confidence <= {cut:.3f}): {len(unc):,}")
     print(f"Hidden-class tweets: {n_hid_pool} in the pool, {n_hid_unc} ({n_hid_unc / max(1, n_hid_pool):.0%}) among the uncertain")
-    print(f"LMIC share: pool {(pool.income == 'LMIC').mean():.1%}, uncertain {(unc.income == 'LMIC').mean():.1%}")
+    print(f"LMIC share: pool {lmic_pool:.1%}, uncertain {lmic_unc:.1%}")
 
     emb = load_embedder(cfg).encode(unc.text.tolist())
     X = PCA(n_components=min(c["pca_components"], len(unc) - 1), random_state=c["random_state"]).fit_transform(emb)
@@ -150,25 +162,53 @@ def main(argv=None) -> int:
     summary = []
     for name, lab in [("kmeans", km), ("dbscan", db)]:
         b = best_hidden_cluster(lab, is_hid)
-        summary.append({"model": a.model, "seed": a.seed, "method": name,
+        summary.append({"model": model, "seed": seed, "method": name,
                         "n_clusters": int(len(set(lab)) - (1 if -1 in lab else 0)),
                         "param": f"k={k_best}" if name == "kmeans" else f"eps={eps:.3f},min_samples={ms}",
                         "n_uncertain": len(unc), "hidden_in_uncertain": int(is_hid.sum()),
                         "ari_all_labels": adjusted_rand_score(unc.true_label, lab),
-                        **{f"hidden_best_{k}": v for k, v in b.items()}})
-    summary = pd.DataFrame(summary)
+                        **{f"hidden_best_{k}": v for k, v in b.items()},
+                        "n_pool": len(pool), "hidden_in_pool": n_hid_pool,
+                        "lmic_share_pool": lmic_pool, "lmic_share_uncertain": lmic_unc})
+    return {"pool": pool, "unc": unc, "cut": cut, "X": X, "km": km, "db": db, "sil": sil, "k_best": k_best,
+            "is_hid": is_hid, "summary": pd.DataFrame(summary),
+            "share": uncertain_share(pool, cut, model, seed)}
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--model", required=True)
+    ap.add_argument("--seed", type=int, nargs="+", default=[0],
+                    help="one or more seeds; the clusters table and figure describe the first one")
+    ap.add_argument("--show-examples", type=int, default=0, help="print N example tweets per k-means cluster")
+    ap.add_argument("--config", default=None)
+    a = ap.parse_args(argv)
+    cfg = load_config(a.config)
+    c = cfg["rq2"]["clustering"]
+    hidden = cfg["labels"]["hidden"]
+    tables, figs = Path(cfg["paths"]["tables"]), Path(cfg["paths"]["figures"])
+
+    runs = [cluster_seed(cfg, a.model, s) for s in a.seed]
+    r = runs[0]
+    unc, X, km, db, sil, k_best, is_hid = r["unc"], r["X"], r["km"], r["db"], r["sil"], r["k_best"], r["is_hid"]
+    summary = pd.concat([x["summary"] for x in runs], ignore_index=True)
+    share = pd.concat([x["share"] for x in runs], ignore_index=True)
     clusters = pd.concat([describe_clusters(unc, km, "kmeans", hidden, c["top_terms"]),
                           describe_clusters(unc, db, "dbscan", hidden, c["top_terms"])], ignore_index=True)
 
     tables.mkdir(parents=True, exist_ok=True); figs.mkdir(parents=True, exist_ok=True)
     summary.to_csv(tables / f"rq2_clustering_summary__{a.model}.csv", index=False)
+    share.to_csv(tables / f"rq2_uncertain_share__{a.model}.csv", index=False)
     clusters.to_csv(tables / f"rq2_clusters__{a.model}.csv", index=False)
     sil.to_csv(tables / f"rq2_k_silhouette__{a.model}.csv", index=False)
 
     pd.set_option("display.width", 250, "display.max_colwidth", 70)
     print("\nHidden-class recovery:")
-    print(summary.drop(columns=["model", "seed"]).round(3).to_string(index=False))
-    print("\nk-means clusters (sorted by LMIC enrichment):")
+    print(summary[["seed", "method", "n_clusters", "hidden_in_uncertain", "hidden_in_pool", "hidden_best_size",
+                   "hidden_best_hidden_in", "hidden_best_f1", "ari_all_labels"]].round(3).to_string(index=False))
+    print("\nShare of held-out tweets below the cut, by income group:")
+    print(share[share.level == "income"].drop(columns=["model", "level", "event"]).round(3).to_string(index=False))
+    print(f"\nk-means clusters, seed {a.seed[0]} (sorted by LMIC enrichment):")
     print(clusters[clusters.method == "kmeans"].sort_values("lmic_enrichment", ascending=False)
           .drop(columns="method").to_string(index=False))
     if a.show_examples:
@@ -190,10 +230,11 @@ def main(argv=None) -> int:
     ax[1].legend(fontsize=8); ax[1].set_title("Income group; circles = hidden class")
     for x in ax:
         x.set_xlabel("PC1"); x.set_ylabel("PC2")
-    fig.suptitle(f"RQ2 clustering ({a.model}, seed {a.seed})")
+    fig.suptitle(f"RQ2 clustering ({a.model}, seed {a.seed[0]})")
     fig.tight_layout()
     fig.savefig(figs / f"rq2_clusters__{a.model}.png", dpi=150)
-    print(f"\nWrote rq2_clustering_summary__{a.model}.csv, rq2_clusters__{a.model}.csv, rq2_clusters__{a.model}.png")
+    print(f"\nWrote rq2_clustering_summary__{a.model}.csv, rq2_uncertain_share__{a.model}.csv, "
+          f"rq2_clusters__{a.model}.csv, rq2_clusters__{a.model}.png")
     return 0
 
 

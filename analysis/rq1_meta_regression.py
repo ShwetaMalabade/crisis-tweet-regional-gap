@@ -6,7 +6,9 @@
 Reads results/tables/rq1_event_drops__<model>__<metric>.csv (from rq1_bootstrap) and writes
 results/tables/rq1_gap__<model>__<metric>.csv with one row per analysis:
   main            all comparison events with a value (15 for macro-F1, 13 for urgent recall)
-  eq_fl_only      earthquakes and floods only (5 LMIC vs 4 HIC)
+  eq_fl_only      earthquakes and floods only (5 LMIC vs 4 HIC), i.e. hurricanes left out
+  no_earthquakes  floods and hurricanes only (earthquakes left out)
+  no_floods       earthquakes and hurricanes only (floods left out)
   no_irma         without Hurricane Irma
   drop_<event>    leaving out each event in turn
   crisisnlp       the main fit on the 9 CrisisNLP events (if rq1_bootstrap --dataset crisisnlp has run)
@@ -95,6 +97,8 @@ def main(argv=None) -> int:
         else:
             subsets = {"main": d,
                        "eq_fl_only": d[d.type.isin(["earthquake", "flood"])],
+                       "no_earthquakes": d[d.type != "earthquake"],
+                       "no_floods": d[d.type != "flood"],
                        "no_irma": d[d.event != "irma_hu_2017"]}
             cn_src = tables / f"rq1_event_drops__{args.model}__{metric}__crisisnlp.csv"
             if cn_src.exists():
