@@ -1,13 +1,13 @@
-model,dataset,metric,k,n_lmic,n_hic,gap_points,ci_lo,ci_hi,perm_p,eq_fl_only_points,no_irma_points,leave_one_out_range
-tfidf_lr,HumAID,macro_f1,15,6,9,1.1,-1.8,4.0,0.214,2.7,1.0,+0.1 to +2.6
-tfidf_lr,HumAID,urgent_recall,13,5,8,5.6,-8.0,19.2,0.167,14.8,4.4,+1.4 to +13.0
-tfidf_lr,CrisisNLP,macro_f1,9,7,2,0.8,-4.9,6.5,0.5,,,-2.8 to +3.4
-w2v_lr,HumAID,macro_f1,15,6,9,0.9,-0.9,2.8,0.078,0.7,1.0,+0.6 to +1.1
-w2v_lr,HumAID,urgent_recall,13,5,8,1.7,-12.0,15.4,0.556,5.5,0.8,-2.8 to +5.4
-w2v_lr,CrisisNLP,macro_f1,9,7,2,-2.9,-13.7,7.9,0.833,,,-6.8 to +0.4
-knn_emb,HumAID,macro_f1,15,6,9,-1.7,-10.8,7.4,0.65,1.8,-1.8,-4.8 to +2.3
-knn_emb,HumAID,urgent_recall,13,5,8,17.3,-22.9,57.5,0.167,41.5,17.1,+5.0 to +37.6
-knn_emb,CrisisNLP,macro_f1,9,7,2,3.5,-23.3,30.3,0.333,,,-1.4 to +8.1
-distilbert,HumAID,macro_f1,15,6,9,0.5,-2.4,3.3,0.3,2.5,0.5,-0.6 to +2.5
-distilbert,HumAID,urgent_recall,13,5,8,4.6,-8.6,17.8,0.148,6.4,4.5,+2.5 to +6.5
-distilbert,CrisisNLP,macro_f1,9,7,2,0.8,-16.9,18.5,0.5,,,-6.0 to +7.1
+model,dataset,metric,k,n_lmic,n_hic,gap_points,ci_lo,ci_hi,perm_p,perm_p_holm,eq_fl_only_points,no_irma_points,leave_one_out_range
+tfidf_lr,HumAID,macro_f1,15,6,9,1.1,-1.8,4.0,0.214,0.334,2.7,1.0,+0.1 to +2.6
+tfidf_lr,HumAID,urgent_recall,13,5,8,5.6,-8.0,19.2,0.167,0.334,14.8,4.4,+1.4 to +13.0
+tfidf_lr,CrisisNLP,macro_f1,9,7,2,0.8,-4.9,6.5,0.5,,,,-2.8 to +3.4
+w2v_lr,HumAID,macro_f1,15,6,9,0.9,-0.9,2.8,0.078,0.156,0.7,1.0,+0.6 to +1.1
+w2v_lr,HumAID,urgent_recall,13,5,8,1.7,-12.0,15.4,0.556,0.556,5.5,0.8,-2.8 to +5.4
+w2v_lr,CrisisNLP,macro_f1,9,7,2,-2.9,-13.7,7.9,0.833,,,,-6.8 to +0.4
+knn_emb,HumAID,macro_f1,15,6,9,-1.7,-10.8,7.4,0.65,0.65,1.8,-1.8,-4.8 to +2.3
+knn_emb,HumAID,urgent_recall,13,5,8,17.3,-22.9,57.5,0.167,0.334,41.5,17.1,+5.0 to +37.6
+knn_emb,CrisisNLP,macro_f1,9,7,2,3.5,-23.3,30.3,0.333,,,,-1.4 to +8.1
+distilbert,HumAID,macro_f1,15,6,9,0.5,-2.4,3.3,0.3,0.3,2.5,0.5,-0.6 to +2.5
+distilbert,HumAID,urgent_recall,13,5,8,4.6,-8.6,17.8,0.148,0.296,6.4,4.5,+2.5 to +6.5
+distilbert,CrisisNLP,macro_f1,9,7,2,0.8,-16.9,18.5,0.5,,,,-6.0 to +7.1

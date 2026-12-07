@@ -167,3 +167,11 @@ def test_design_adds_centred_covariates_and_they_absorb_a_confounder():
     y = np.array([0.1 * r["size"] for r in rows])
     r = rma_hk(y, np.full(8, 1e-4), X, names).get("lmic")
     assert abs(r["estimate"]) < 1e-8
+
+
+def test_holm_matches_hand_computed_values():
+    import numpy as np
+    from src.eval.meta import holm
+    assert np.allclose(holm([0.30, 0.148]), [0.30, 0.296])
+    assert np.allclose(holm([0.01, 0.04, 0.03]), [0.03, 0.06, 0.06])
+    assert np.allclose(holm([0.6, 0.9]), [1.0, 1.0])

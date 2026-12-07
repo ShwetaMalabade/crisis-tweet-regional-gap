@@ -83,3 +83,15 @@ def design(rows, group_col: str = "income", type_col: str = "type", positive: st
         X.append(x - x.mean())
         names.append(c)
     return np.column_stack(X), names
+
+
+def holm(pvals) -> np.ndarray:
+    """Holm step-down adjusted p-values (same order as the input)."""
+    p = np.asarray(pvals, float)
+    order = np.argsort(p)
+    adj = np.empty_like(p)
+    running = 0.0
+    for rank, i in enumerate(order):
+        running = max(running, min(1.0, (len(p) - rank) * p[i]))
+        adj[i] = running
+    return adj

@@ -3,7 +3,9 @@
     python -m analysis.rq1_summary --models tfidf_lr w2v_lr knn_emb
 
 Reads results/tables/rq1_gap__<model>__<metric>[__crisisnlp].csv (from rq1_meta_regression) and
-writes results/tables/rq1_summary.csv, gap and CI in points (x100).
+writes results/tables/rq1_summary.csv, gap and CI in points (x100). `perm_p_holm` is the one-sided permutation
+p after a Holm correction across the two HumAID metrics of the same model (macro-F1, urgent recall), the
+family of the pre-registered RQ1 tests; the CrisisNLP check is not part of that family.
 """
 from __future__ import annotations
 
@@ -13,6 +15,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from src.eval.meta import holm
 from src.utils import load_config
 
 
@@ -42,8 +45,11 @@ def main(argv=None) -> int:
             loo = g[g.index.str.startswith("drop_")].estimate
             row["leave_one_out_range"] = f"{100 * loo.min():+.1f} to {100 * loo.max():+.1f}"
             rows.append(row)
-    out = tables / "rq1_summary.csv"
     df = pd.DataFrame(rows)
+    df.insert(df.columns.get_loc("perm_p") + 1, "perm_p_holm", float("nan"))
+    for m, g in df[df.dataset == "HumAID"].groupby("model"):
+        df.loc[g.index, "perm_p_holm"] = holm(g.perm_p.to_numpy()).round(3)
+    out = tables / "rq1_summary.csv"
     df.to_csv(out, index=False)
     print(df.to_string(index=False))
     print(f"\nWrote {out}")
