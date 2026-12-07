@@ -66,8 +66,10 @@ def rma_hk(y, v, X, names: list[str], level: float = 0.95) -> MetaResult:
     return MetaResult(names, beta, se, beta - t * se, beta + t * se, tau2, k - p, k)
 
 
-def design(rows, group_col: str = "income", type_col: str = "type", positive: str = "LMIC"):
-    """Intercept + LMIC indicator + disaster-type dummies (types with one level dropped)."""
+def design(rows, group_col: str = "income", type_col: str = "type", positive: str = "LMIC",
+           covariates: tuple[str, ...] = ()):
+    """Intercept + LMIC indicator + disaster-type dummies (types with one level dropped), plus any
+    numeric `covariates` columns (centred, so the intercept stays the reference-group mean)."""
     import pandas as pd
     df = pd.DataFrame(rows)
     X = [np.ones(len(df)), (df[group_col] == positive).astype(float).values]
@@ -76,4 +78,8 @@ def design(rows, group_col: str = "income", type_col: str = "type", positive: st
     for t in types[1:]:
         X.append((df[type_col] == t).astype(float).values)
         names.append(f"type_{t}")
+    for c in covariates:
+        x = df[c].astype(float).values
+        X.append(x - x.mean())
+        names.append(c)
     return np.column_stack(X), names

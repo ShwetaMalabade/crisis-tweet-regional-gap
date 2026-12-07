@@ -152,3 +152,18 @@ def test_codemix_wordlist_and_hidden_cluster():
     b = best_hidden_cluster(labels, hid)
     assert b["cluster"] == 0 and b["precision"] == 1.0 and abs(b["recall"] - 2 / 3) < 1e-12
     assert np.allclose(softmax_conf(np.array([[0.0, 0.0], [10.0, 0.0]])), [0.5, 1 / (1 + np.exp(-10))])
+
+
+def test_design_adds_centred_covariates_and_they_absorb_a_confounder():
+    import numpy as np
+    from src.eval.meta import design, rma_hk
+    rows = [{"income": inc, "type": t, "size": s} for inc, t, s in
+            [("LMIC", "a", 1.0), ("HIC", "a", 2.0), ("LMIC", "b", 3.0), ("HIC", "b", 4.0),
+             ("LMIC", "a", 5.0), ("HIC", "b", 6.0), ("HIC", "a", 7.0), ("LMIC", "b", 8.0)]]
+    X, names = design(rows, covariates=("size",))
+    assert names == ["intercept", "lmic", "type_b", "size"]
+    assert abs(X[:, 3].mean()) < 1e-12                       # centred
+    # drop depends only on size: without the covariate LMIC looks different, with it the gap is 0
+    y = np.array([0.1 * r["size"] for r in rows])
+    r = rma_hk(y, np.full(8, 1e-4), X, names).get("lmic")
+    assert abs(r["estimate"]) < 1e-8

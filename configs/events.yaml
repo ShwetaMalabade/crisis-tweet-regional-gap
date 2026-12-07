@@ -10,26 +10,28 @@
 # total         labeled tweets in HumAID paper Table 2 (includes the 712 dont_know_cant_judge
 #               tweets that are not in the released splits). For reference only.
 # urgent_test   "requests_or_urgent_needs" tweets in the HumAID test split (Table 6)
+# kappa         Fleiss kappa of the crowd labels, HumAID paper Table 3 (three annotations per tweet). Used
+#               only in the RQ1 sensitivity refit that adjusts for event size and label agreement.
 
 events:
-  - {key: ecuador_eq_2016,     dir_hint: ecuador_earthquake_2016,     type: earthquake, income: LMIC,  comparison: true,  released: 1563 , total: 1594, urgent_test: 18}
-  - {key: canada_wf_2016,      dir_hint: canada_wildfires_2016,       type: wildfire,   income: HIC,   comparison: false, released: 2242 , total: 2259, urgent_test: null}
-  - {key: italy_eq_2016,       dir_hint: italy_earthquake_aug_2016,   type: earthquake, income: HIC,   comparison: true,  released: 1201 , total: 1240, urgent_test: 6}
-  - {key: kaikoura_eq_2016,    dir_hint: kaikoura_earthquake_2016,    type: earthquake, income: HIC,   comparison: true,  released: 2195 , total: 2217, urgent_test: 5}
-  - {key: matthew_hu_2016,     dir_hint: hurricane_matthew_2016,      type: hurricane,  income: mixed, comparison: false, released: 1654 , total: 1659, urgent_test: null}
-  - {key: srilanka_fl_2017,    dir_hint: srilanka_floods_2017,        type: flood,      income: LMIC,  comparison: true,  released: 560  , total: 575,  urgent_test: 7}
-  - {key: harvey_hu_2017,      dir_hint: hurricane_harvey_2017,       type: hurricane,  income: HIC,   comparison: true,  released: 9112 , total: 9164, urgent_test: 66}
-  - {key: irma_hu_2017,        dir_hint: hurricane_irma_2017,         type: hurricane,  income: HIC,   comparison: true,  released: 9399 , total: 9467, urgent_test: 25}
-  - {key: maria_hu_2017,       dir_hint: hurricane_maria_2017,        type: hurricane,  income: HIC,   comparison: true,  released: 7278 , total: 7328, urgent_test: 141}
-  - {key: mexico_eq_2017,      dir_hint: puebla_mexico_earthquake_2017, type: earthquake, income: LMIC,  comparison: true,  released: 2015 , total: 2036, urgent_test: 12}
-  - {key: maryland_fl_2018,    dir_hint: maryland_floods_2018,        type: flood,      income: HIC,   comparison: true,  released: 742  , total: 747,  urgent_test: 0}
-  - {key: greece_wf_2018,      dir_hint: greece_wildfires_2018,       type: wildfire,   income: HIC,   comparison: false, released: 1515 , total: 1526, urgent_test: null}
-  - {key: kerala_fl_2018,      dir_hint: kerala_floods_2018,          type: flood,      income: LMIC,  comparison: true,  released: 7984 , total: 8056, urgent_test: 117}
-  - {key: florence_hu_2018,    dir_hint: hurricane_florence_2018,     type: hurricane,  income: HIC,   comparison: true,  released: 6264 , total: 6359, urgent_test: 11}
-  - {key: california_wf_2018,  dir_hint: california_wildfires_2018,   type: wildfire,   income: HIC,   comparison: false, released: 7376 , total: 7444, urgent_test: null}
-  - {key: idai_cy_2019,        dir_hint: cyclone_idai_2019,           type: hurricane,  income: LMIC,  comparison: true,  released: 3933 , total: 3944, urgent_test: 28}
-  - {key: midwest_fl_2019,     dir_hint: midwestern_us_floods_2019, type: flood,      income: HIC,   comparison: true,  released: 1880 , total: 1930, urgent_test: 9}
-  - {key: dorian_hu_2019,      dir_hint: hurricane_dorian_2019,       type: hurricane,  income: HIC,   comparison: true,  released: 7613 , total: 7660, urgent_test: 36}
-  - {key: pakistan_eq_2019,    dir_hint: pakistan_earthquake_2019,    type: earthquake, income: LMIC,  comparison: true,  released: 1958 , total: 1991, urgent_test: 4}
+  - {key: ecuador_eq_2016,     dir_hint: ecuador_earthquake_2016,     type: earthquake, income: LMIC,  comparison: true,  released: 1563 , total: 1594, urgent_test: 18, kappa: 0.65}
+  - {key: canada_wf_2016,      dir_hint: canada_wildfires_2016,       type: wildfire,   income: HIC,   comparison: false, released: 2242 , total: 2259, urgent_test: null, kappa: 0.54}
+  - {key: italy_eq_2016,       dir_hint: italy_earthquake_aug_2016,   type: earthquake, income: HIC,   comparison: true,  released: 1201 , total: 1240, urgent_test: 6, kappa: 0.64}
+  - {key: kaikoura_eq_2016,    dir_hint: kaikoura_earthquake_2016,    type: earthquake, income: HIC,   comparison: true,  released: 2195 , total: 2217, urgent_test: 5, kappa: 0.57}
+  - {key: matthew_hu_2016,     dir_hint: hurricane_matthew_2016,      type: hurricane,  income: mixed, comparison: false, released: 1654 , total: 1659, urgent_test: null, kappa: 0.6}
+  - {key: srilanka_fl_2017,    dir_hint: srilanka_floods_2017,        type: flood,      income: LMIC,  comparison: true,  released: 560  , total: 575,  urgent_test: 7, kappa: 0.47}
+  - {key: harvey_hu_2017,      dir_hint: hurricane_harvey_2017,       type: hurricane,  income: HIC,   comparison: true,  released: 9112 , total: 9164, urgent_test: 66, kappa: 0.55}
+  - {key: irma_hu_2017,        dir_hint: hurricane_irma_2017,         type: hurricane,  income: HIC,   comparison: true,  released: 9399 , total: 9467, urgent_test: 25, kappa: 0.55}
+  - {key: maria_hu_2017,       dir_hint: hurricane_maria_2017,        type: hurricane,  income: HIC,   comparison: true,  released: 7278 , total: 7328, urgent_test: 141, kappa: 0.54}
+  - {key: mexico_eq_2017,      dir_hint: puebla_mexico_earthquake_2017, type: earthquake, income: LMIC,  comparison: true,  released: 2015 , total: 2036, urgent_test: 12, kappa: 0.57}
+  - {key: maryland_fl_2018,    dir_hint: maryland_floods_2018,        type: flood,      income: HIC,   comparison: true,  released: 742  , total: 747,  urgent_test: 0, kappa: 0.52}
+  - {key: greece_wf_2018,      dir_hint: greece_wildfires_2018,       type: wildfire,   income: HIC,   comparison: false, released: 1515 , total: 1526, urgent_test: null, kappa: 0.63}
+  - {key: kerala_fl_2018,      dir_hint: kerala_floods_2018,          type: flood,      income: LMIC,  comparison: true,  released: 7984 , total: 8056, urgent_test: 117, kappa: 0.5}
+  - {key: florence_hu_2018,    dir_hint: hurricane_florence_2018,     type: hurricane,  income: HIC,   comparison: true,  released: 6264 , total: 6359, urgent_test: 11, kappa: 0.5}
+  - {key: california_wf_2018,  dir_hint: california_wildfires_2018,   type: wildfire,   income: HIC,   comparison: false, released: 7376 , total: 7444, urgent_test: null, kappa: 0.55}
+  - {key: idai_cy_2019,        dir_hint: cyclone_idai_2019,           type: hurricane,  income: LMIC,  comparison: true,  released: 3933 , total: 3944, urgent_test: 28, kappa: 0.51}
+  - {key: midwest_fl_2019,     dir_hint: midwestern_us_floods_2019, type: flood,      income: HIC,   comparison: true,  released: 1880 , total: 1930, urgent_test: 9, kappa: 0.48}
+  - {key: dorian_hu_2019,      dir_hint: hurricane_dorian_2019,       type: hurricane,  income: HIC,   comparison: true,  released: 7613 , total: 7660, urgent_test: 36, kappa: 0.59}
+  - {key: pakistan_eq_2019,    dir_hint: pakistan_earthquake_2019,    type: earthquake, income: LMIC,  comparison: true,  released: 1958 , total: 1991, urgent_test: 4, kappa: 0.55}
 
 # Released total across all events: 76,484 (paper Table 2: 77,196 incl. 712 dont_know_cant_judge)

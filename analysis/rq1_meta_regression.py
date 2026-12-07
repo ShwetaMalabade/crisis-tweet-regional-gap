@@ -10,6 +10,9 @@ results/tables/rq1_gap__<model>__<metric>.csv with one row per analysis:
   no_earthquakes  floods and hurricanes only (earthquakes left out)
   no_floods       earthquakes and hurricanes only (floods left out)
   no_irma         without Hurricane Irma
+  adj_size_kappa  main events, also adjusted for event size (log of released tweets) and the event's
+                  Fleiss kappa (HumAID paper Table 3; configs/events.yaml). A check only: the main
+                  model stays income + disaster type. Two more coefficients leave k - 6 degrees of freedom.
   drop_<event>    leaving out each event in turn
   crisisnlp       the main fit on the 9 CrisisNLP events (if rq1_bootstrap --dataset crisisnlp has run)
 
@@ -31,11 +34,13 @@ import numpy as np
 import pandas as pd
 
 from src.eval.meta import design, rma_hk
-from src.utils import load_config
+from src.utils import load_config, load_events
+
+ADJUSTED = ("log_size", "kappa")
 
 
-def fit_gap(d: pd.DataFrame, vi_floor: float) -> dict:
-    X, names = design(d.to_dict("records"))
+def fit_gap(d: pd.DataFrame, vi_floor: float, covariates: tuple[str, ...] = ()) -> dict:
+    X, names = design(d.to_dict("records"), covariates=covariates)
     r = rma_hk(d.delta.values, np.maximum(d.vi.values, vi_floor), X, names).get("lmic")
     r["n_lmic"] = int((d.income == "LMIC").sum())
     r["n_hic"] = int((d.income == "HIC").sum())
@@ -104,11 +109,18 @@ def main(argv=None) -> int:
             if cn_src.exists():
                 subsets["crisisnlp"] = load_drops(cn_src)
         subsets.update({f"drop_{e}": d[d.event != e] for e in d.event})
+        fits = {name: (sub, ()) for name, sub in subsets.items()}
+        if not (cn or args.tag):
+            ev = {e["key"]: e for e in load_events(cfg)}
+            if all("kappa" in ev[e] for e in d.event):
+                adj = d.assign(log_size=[np.log(ev[e]["released"]) for e in d.event],
+                               kappa=[ev[e]["kappa"] for e in d.event])
+                fits = dict(list(fits.items())[:5] + [("adj_size_kappa", (adj, ADJUSTED))] + list(fits.items())[5:])
         rows = []
-        for name, sub in subsets.items():
+        for name, (sub, covs) in fits.items():
             sub = sub.reset_index(drop=True)
             try:
-                r = fit_gap(sub, mr["vi_floor"])
+                r = fit_gap(sub, mr["vi_floor"], covs)
             except (ValueError, np.linalg.LinAlgError) as e:
                 r = {"estimate": np.nan, "note": str(e)}
             rows.append({"analysis": name, **r})
