@@ -1,6 +1,6 @@
 # Who Gets Heard? Estimating and Closing the Regional Gap in Crisis-Tweet Classification
 
-CS 550 Massive Data Mining, Rutgers University, Fall 2026. Shweta Malabade and Dharm Patel.
+CS 550 Massive Data Mining, Rutgers University, Fall 2026. Dharm Patel, Shweta Malabade and Sneha Javalekar.
 
 Disaster-response classifiers lose accuracy on disasters they have never seen. In HumAID
 (19 disasters, 2016–2019), 74.3% of the labels come from disasters in high-income
