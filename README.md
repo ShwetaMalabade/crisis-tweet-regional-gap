@@ -1,6 +1,6 @@
 # Who Gets Heard? Estimating and Closing the Regional Gap in Crisis-Tweet Classification
 
-CS 550 Massive Data Mining, Rutgers University, Fall 2026. Dharm Patel, Shweta Malabade and Sneha Javalekar(Group 9).
+CS 550 Massive Data Mining, Rutgers University, Fall 2026. Dharm Patel, Shweta Malabade and Sneha Javalekar (Group 9).
 
 Disaster-response classifiers lose accuracy on disasters they have never seen. In HumAID
 (19 disasters, 2016–2019), 74.3% of the labels come from disasters in high-income
@@ -18,11 +18,12 @@ cd crisis-tweet-regional-gap
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt            # laptop / CPU work
 pip install -r requirements-gpu.txt        # only where you train DistilBERT or run RQ2
-git config core.hooksPath scripts/git-hooks
-git config user.name  "Your Name"
-git config user.email "you@example.com"    # an email on your GitHub account
-python -m pytest -q                        # runs the whole pipeline on synthetic data
+python -m pytest -q                        # 35 tests; runs the whole pipeline on synthetic data
 ```
+
+Python 3.10-3.12 (gensim does not build on newer versions). Data, model predictions and model
+weights are not in the repository (dataset licence and size); the commands below download the
+data and rebuild every result.
 
 ## Pipeline
 
@@ -44,6 +45,13 @@ python -m pytest -q                        # runs the whole pipeline on syntheti
 | RQ2 shift vs drop | `python -m analysis.rq2_shift --model tfidf_lr` | `results/tables/rq2_shift_*.csv`, `results/figures/rq2_shift__*.png` |
 | RQ2 code-mixing | `python -m analysis.rq2_codemix --download` | `results/tables/rq2_codemix*.csv` |
 | RQ2 uncertain-tweet clusters | `python -m analysis.rq2_clustering --model tfidf_lr` | `results/tables/rq2_clust*.csv`, `results/figures/rq2_clusters__*.png` |
+| DistilBERT, one seed (GPU) | `python -m scripts.run_distilbert_seed --seed 0` | all 20 HumAID + 10 CrisisNLP folds; saves the models needed for RQ3 |
+| Merge run logs | `python -m scripts.merge_runs results/runs_seed0.csv results/runs_seed1.csv results/runs_seed2.csv` | `results/runs.csv` |
+| RQ1 pooled urgent recall | `python -m analysis.rq1_pooled_recall --model distilbert` | `results/tables/rq1_pooled_urgent_recall__*.csv` |
+| RQ2 token attributions (GPU) | `python -m analysis.rq2_attributions` | `results/tables/rq2_attr_*.csv`, `results/figures/rq2_attr_categories__*.png` |
+| RQ3 reweighting (GPU) | `python -m scripts.run_reweighting --seed 0` | `rw-<event>` predictions |
+| RQ3 labeling budget (GPU) | `python -m scripts.run_budget --seed 0` | `budget-<method>-k<k>-<event>` predictions |
+| RQ3 gap before/after | `python -m analysis.rq1_bootstrap --model distilbert --events rq3 --unseen-prefix rw- --tag __rw`, then `rq1_meta_regression --tag __rw`; then `python -m analysis.rq3_gap_closure --model distilbert` | `results/tables/rq3_gap_closure__*.csv`, `results/figures/rq3_gap_closure__*.png` |
 | Report tables | `python -m analysis.report_tables` | `report/tables/events.tex` (then `cd report && latexmk -pdf main.tex`) |
 | Forest plot | `python -m analysis.rq1_forest_plot --model tfidf_lr --metric macro_f1` | `results/figures/rq1_forest__*.png` |
 | R cross-check | `Rscript analysis/rq1_meta_regression.R results/tables/rq1_event_drops__tfidf_lr__macro_f1.csv` | printed `metafor` fit |
@@ -63,7 +71,15 @@ python -m pytest -q                        # runs the whole pipeline on syntheti
 
 `scripts/make_synthetic_humaid.py` and `scripts/make_synthetic_crisisbench.py` create fake data in the same layout for tests and dry runs.
 
-GPU runs (DistilBERT): see [docs/compute.md](docs/compute.md) for Kaggle, Colab and Rutgers iLab.
+GPU runs (DistilBERT): all reported runs used GPUs of the Rutgers iLab cluster (Slurm batch jobs
+from `rlab6`, job scripts in `scripts/ilab/`): 342 runs in about 6.6 GPU-hours. The Colab notebook
+in `notebooks/` reproduces one seed; see [docs/compute.md](docs/compute.md).
+
+## Results
+
+All tables are in `results/tables/` and all figures in `results/figures/`; `results/runs.csv`
+logs every training run. The headline numbers (DistilBERT, 3 seeds) are in
+`results/tables/rq1_summary.csv`, `rq3_gap_closure__distilbert.csv` and the report.
 
 ## Layout
 
@@ -75,7 +91,7 @@ src/eval/       metrics, bootstrap helpers, meta-regression
 src/fixes/      RQ3 fixes: reweighting, labeling budget
 src/train.py    entry point: --model --fold --seed
 analysis/       RQ1/RQ2/RQ3 scripts; read only prediction files
-scripts/        data download, synthetic data, git hooks, iLab Slurm script
+scripts/        data download, synthetic data, DistilBERT/RQ3 runners, iLab Slurm scripts
 results/        runs.csv, tables/, figures/ (predictions are not committed)
-report/         LaTeX for the report and slides
+report/         LaTeX source of the report
 ```
