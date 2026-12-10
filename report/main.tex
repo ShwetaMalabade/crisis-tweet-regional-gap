@@ -1,5 +1,5 @@
 \documentclass[10pt]{article}
-% NeurIPS-style preprint layout (same preamble as the approved proposal)
+% NeurIPS-style layout (same preamble as the approved proposal)
 \usepackage[T1]{fontenc}
 \usepackage{times}
 \usepackage[letterpaper,textwidth=5.5in,textheight=9in,top=1in,headheight=12pt,headsep=25pt,footskip=30pt]{geometry}
@@ -9,18 +9,22 @@
 \usepackage{enumitem}
 \usepackage{microtype}
 \usepackage{xcolor}
+\usepackage{graphicx}
 \usepackage[hidelinks]{hyperref}
 \usepackage{titlesec}
 \usepackage{caption}
 \captionsetup{font=small,skip=3pt}
 \titleformat{\section}{\large\bfseries}{\thesection}{1em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{1em}{}
+\titlespacing*{\section}{0pt}{8pt}{4pt}
+\titlespacing*{\subsection}{0pt}{6pt}{3pt}
 \titleformat{\paragraph}[runin]{\normalsize\bfseries}{}{}{}
 \titlespacing*{\paragraph}{0pt}{3pt}{0.6em}
 \setlist{nosep,leftmargin=1.4em,topsep=2pt}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
 
 \newcommand{\Drop}{\Delta}
-% Numbers that wait for the DistilBERT runs (task 6). Search for \tbd before submitting.
-\newcommand{\tbd}[1]{\textcolor{red}{[#1]}}
 
 \begin{document}
 
@@ -29,10 +33,10 @@
 \rule{\textwidth}{4pt}\\[0.13in]
 {\LARGE\bfseries Who Gets Heard? Estimating and Closing the\\[2pt]Regional Gap in Crisis-Tweet Classification}\\[0.1in]
 \rule{\textwidth}{1pt}\\[0.12in]
-\begin{tabular}{c@{\hspace{0.5in}}c}
-\textbf{Dharm Patel} & \textbf{Shweta Malabade}\\
-Rutgers University & Rutgers University\\
-\texttt{dp1482@rutgers.edu} & \texttt{sm3443@rutgers.edu}
+\begin{tabular}{c@{\hspace{0.4in}}c@{\hspace{0.4in}}c}
+\textbf{Dharm Patel} & \textbf{Shweta Malabade} & \textbf{Sneha Javalekar}\\
+Rutgers University & Rutgers University & Rutgers University\\
+\texttt{dp1482@rutgers.edu} & \texttt{sm3443@rutgers.edu} & \texttt{sj1281@rutgers.edu}
 \end{tabular}
 \end{center}
 
@@ -40,194 +44,358 @@ Rutgers University & Rutgers University\\
 \vspace{-6pt}
 \begin{quote}
 \small
-During disasters, responders use classifiers to sort social-media posts into humanitarian categories such as ``requests or urgent needs.'' These classifiers lose accuracy on disasters they were not trained on, but prior work has not asked which disasters lose the most. In HumAID, the largest labeled crisis-tweet dataset, 74\% of the labels come from disasters in high-income countries. We estimate how much more accuracy a classifier loses when a new disaster strikes a low- or middle-income country than when it strikes a high-income one. With only six such disasters, we report effect sizes with confidence intervals, show every event, and repeat the estimate on nine older disasters from CrisisNLP. \tbd{Headline: gap in macro-F1 and in urgent-needs recall for DistilBERT, with CIs.} We then relate the loss to distribution shift, token attributions and clusters of uncertain tweets, and test two cheap fixes. All data is English-only, which is our main limitation.
+During disasters, responders use classifiers to sort social-media posts into humanitarian categories such as ``requests or urgent needs.'' They lose accuracy on unseen disasters, but no one has asked who absorbs that loss. In HumAID, the largest labeled crisis-tweet dataset, 74\% of the labels come from disasters in high-income countries. With leave-one-event-out training on 19 disasters and four classifiers, from TF-IDF to DistilBERT, we estimate how much more a classifier loses on an unseen disaster in a low- or middle-income country (LMIC) than on one in a high-income country (HIC) of the same type. For DistilBERT, LMIC events lose 0.5 more macro-F1 points (95\% CI $-2.4$ to $+3.3$) and 4.6 more urgent-needs recall points ($-8.6$ to $+17.8$). The sign is positive for most models and checks, but every interval includes zero, and nine CrisisNLP disasters do not narrow it. LMIC events are more shifted from the training data, yet shift does not predict the drop; missed LMIC urgent requests turn more often on general need words such as ``relief'' than on regional terms; and clusters of uncertain tweets follow events rather than needs. Group-balanced reweighting and a labeling budget of 10 to 100 tweets do not change the gap measurably, and choosing tweets at $k$-means centroids is no better than choosing them at random. An exploratory comparison suggests the clearer difference is in level: LMIC events have lower macro-F1 even when the model has seen them.
 \end{quote}
 
 % =====================================================================
 \section{Introduction}
-% Owner: Shweta
-When a disaster strikes, people post about trapped relatives, damaged roads and missing supplies, often before any official report exists. Responders cannot read thousands of posts an hour, so they rely on classifiers that sort each post into humanitarian categories such as ``requests or urgent needs'' or ``infrastructure damage'' \citep{imran2016twitter,alam2021humaid}. A classifier reads every post it receives. In principle, that makes it fairer than human attention, which follows whatever goes viral, but only if the classifier is about equally accurate wherever the disaster happens.
+In the first hours of a disaster, social media reports trapped people, damage and shortages before official channels do, and responders rely on classifiers to route these posts \citep{imran2016twitter,alam2021humaid}. A classifier reads every post, so it could help regions whose posts rarely spread, if it is about equally accurate everywhere.
 
-There are reasons to doubt this. Classifiers are trained on past disasters and then used on a new one, and their accuracy drops on events they have not seen, partly because they learn event-specific cues such as place names and hashtags \citep{medina2020event,seeberger2022enhancing,seeberger2025causal}. The training data is also unevenly spread. In HumAID \citep{alam2021humaid}, 12 disasters in high-income countries (HIC) supply 74.3\% of the labeled tweets, while 6 disasters in low- and middle-income countries (LMIC) supply 23.5\% (Table~\ref{tab:events}). If a model learns mostly from hurricanes in Florida and Texas, it may be least prepared for a flood in Kerala or a cyclone in Mozambique. \citet{seeberger2025causal} list such regional disparities as an open problem.
+There is reason to doubt it. Models trained on past disasters degrade on new ones because they latch onto event-specific cues such as place names and hashtags \citep{medina2020event,seeberger2022enhancing,seeberger2025causal}, and \citet{seeberger2025causal} name regional disparities as an open problem. The training data is also skewed (Table~\ref{tab:events}): 12 HIC disasters supply 74.3\% of HumAID's labels, while 6 LMIC disasters supply 23.5\%. If a model learns mostly from hurricanes in Florida and Texas, it may be least prepared for a flood in Kerala or a cyclone in Mozambique. Our question: \textbf{does a crisis-tweet classifier lose more accuracy, and miss more urgent requests, when the next disaster strikes a lower-income region, and if so, why, and how cheaply can the gap be closed?}
 
-We therefore ask: \textbf{how much more accuracy does a classifier lose on an unseen LMIC disaster than on an unseen HIC disaster, why, and can a cheap fix close the difference?} The comparison has to be made with care. LMIC events are not simply harder: in the HumAID benchmark they score \emph{higher} when the model has seen them \citep{alam2021humaid}. We therefore measure, for each event, the \emph{transfer drop}: the accuracy of a model trained with the event minus that of a model trained without it, both scored on the same test tweets. The \emph{regional gap} is the difference in transfer drop between LMIC and HIC events of the same disaster type. With only six LMIC events, a significance test would have little power, so we treat this as an estimation problem: we report effect sizes with confidence intervals, show every event, and repeat the estimate on nine disasters from CrisisNLP \citep{imran2016twitter}, seven of them in LMICs.
+The comparison has to be made with care. Events differ in difficulty, so we compare each event's \emph{transfer drop}: the accuracy of a model trained with the event minus that of a model trained without it, both on the same test tweets. The \emph{regional gap} is the difference in drop between LMIC and HIC events of the same type. With only six LMIC events a significance test has little power, so we treat this as an estimation problem: effect sizes with confidence intervals, every event shown, and an external check on nine CrisisNLP disasters \citep{imran2016twitter}, seven of them in LMICs.
 
 Our contributions are:
 \begin{itemize}
-\item An estimate of the regional gap in macro-F1 and in urgent-needs recall, per event and pooled with a random-effects meta-regression, for four classifiers from TF-IDF to DistilBERT, with an external check on CrisisNLP.
-\item An analysis of what goes with a large drop: vocabulary and embedding shift, the words that decide missed urgent requests, and what the tweets a model is unsure about have in common.
-\item Two low-cost fixes, group-balanced reweighting and a small labeling budget, each reported as the share of the gap it closes.
+\item An estimate of the regional gap in macro-F1 and urgent-needs recall for four classifiers, per event and pooled with a random-effects meta-regression, with six sensitivity checks and an external check on CrisisNLP (Section~\ref{sec:rq1}).
+\item An analysis of what goes with a large drop: three measures of distribution shift, code-mixing, token attributions of missed urgent requests, and clusters of the tweets a model is unsure about, validated on a class the model never saw (Section~\ref{sec:rq2}).
+\item Two low-cost fixes, group-balanced reweighting and a small labeling budget with random or diversity sampling, scored by the gap after the fix (Section~\ref{sec:rq3}).
 \end{itemize}
-\tbd{One or two sentences previewing the main findings once the DistilBERT results are in.}
 
 % =====================================================================
 \section{Related Work}
-% Owner: Shweta
-\paragraph{Crisis-tweet datasets.} CrisisLex \citep{olteanu2014crisislex} and CrisisNLP \citep{imran2016twitter} released the first large collections of crisis tweets labeled by humanitarian category. CrisisBench \citep{alam2021crisisbench} merged several of these collections and mapped their label sets onto one scheme. HumAID \citep{alam2021humaid} is the largest single collection: 19 disasters from 2016--2019 labeled by crowd workers into eleven categories, with per-event train, development and test splits and benchmark results for several classifiers. We use HumAID as our main data and the CrisisNLP part of CrisisBench as an external check.
+\paragraph{Crisis-tweet datasets.} CrisisLex \citep{olteanu2014crisislex} and CrisisNLP \citep{imran2016twitter} established humanitarian tweet classification. CrisisBench \citep{alam2021crisisbench} merged several collections and mapped their label sets onto one scheme. HumAID \citep{alam2021humaid} is the largest single collection: 19 disasters from 2016 to 2019 labeled by crowd workers into eleven categories, with per-event splits and benchmarks (DistilBERT averages 0.77 weighted F1 on random splits). We use HumAID as our main data and the CrisisNLP part of CrisisBench as an external check.
 
-\paragraph{Generalizing to unseen disasters.} Several studies train on some disasters and test on a held-out one. \citet{medina2020event} show that models pick up event-related cues and lose accuracy on new events, and propose removing this bias. \citet{seeberger2022enhancing} mask named entities during training, and \citet{seeberger2025causal} take a causal view of event-specific features. Both improve macro-F1 on unseen events. \citet{gupta2026cross} adapt models across disasters with co-training. These studies report performance averaged over events. They do not ask whether the loss is larger for disasters in some parts of the world, and \citet{seeberger2025causal} name regional disparities as future work. We use their leave-one-event-out setup, but our unit of analysis is the per-event drop and our question is how it differs by income group.
+\paragraph{Generalizing to unseen disasters.} Event-related bias was identified by \citet{medina2020event}; entity masking \citep{seeberger2022enhancing} and causal debiasing \citep{seeberger2025causal} improve unseen-event macro-F1, and \citet{gupta2026cross} study cross-disaster adaptation with co-training. All report \emph{average} performance over held-out events, not broken down by where the disaster happened. We reuse their leave-one-event-out setup, but our unit of analysis is the per-event drop and our question is how it differs by income group.
 
-\paragraph{Regional differences in crisis social media.} \citet{zou2019social} found social and geographic disparities in Twitter use across counties during Hurricane Harvey, so some communities are less visible on social media to begin with. \citet{zahra2017geographic} compared tweets from two earthquakes on the same day, in Italy and Myanmar: the granularity of place references, user characteristics related to credibility, and a Na\"ive Bayes classifier trained on one region and applied to the other. Their study is closest to ours but covers two events. We measure how the accuracy loss of modern classifiers differs between income groups across 15 events, plus nine more for checking.
-
-\paragraph{Few-study estimation.} With six LMIC events, our setting resembles a meta-analysis with few studies. We follow the recommendation to use the Hartung--Knapp interval for random-effects models in this setting \citep{hartung2001refined,inthout2014hksj}.
+\paragraph{Regional differences.} \citet{zou2019social} found social and geographic disparities in Twitter use across counties during Hurricane Harvey, so some communities are less visible to begin with. The closest study to ours \citep{zahra2017geographic} compared two earthquakes on the same day, in Italy and Myanmar, including a Na\"ive Bayes classifier trained on one region and applied to the other: too few events to settle the question. We compare 15 events, plus nine for checking. With six LMIC events, our setting resembles a meta-analysis with few studies, for which the Hartung--Knapp interval is recommended \citep{hartung2001refined,inthout2014hksj}.
 
 % =====================================================================
 \section{Data}
-% Owner: Shweta
 \begin{table}[t]
 \centering
 \footnotesize
-\caption{Events used in this study. \emph{Tweets}: labeled tweets after cleaning and de-duplication. \emph{Test}: HumAID's released test split, or our 30\% split for CrisisNLP. \emph{Urgent (test)}: test tweets labeled ``requests or urgent needs.'' \emph{Code-mixed}: share of tweets that a language identifier marks as non-English or that contain romanized Hindi/Urdu (Section~\ref{sec:limits}). $^\dagger$Training only.}
+\caption{Events used in this study (EQ earthquake, FL flood, WF wildfire; other HumAID events are hurricanes/cyclones, as are Odile, Hagupit and Pam). \emph{Tweets}: labeled tweets after cleaning and de-duplication. \emph{Test}: HumAID's test split, or our 30\% split for CrisisNLP. \emph{Urg.}: test tweets labeled ``requests or urgent needs.'' \emph{CM}: share of tweets that a language identifier marks as non-English or that contain romanized Hindi/Urdu (Section~\ref{sec:rq2}). $^\dagger$Training only.}
 \label{tab:events}
-\input{tables/events.tex}
+\scriptsize\setlength{\tabcolsep}{3pt}
+\begin{tabular}[t]{@{}lcrrrr@{}}\toprule
+\multicolumn{6}{@{}l}{\emph{HumAID}}\\
+Event & Inc. & Tweets & Test & Urg. & CM\% \\\midrule
+Italy EQ '16 & HIC & 1,201 & 239 & 6 & 0.42 \\
+Kaikoura EQ '16 & HIC & 2,195 & 435 & 5 & 0.00 \\
+Ecuador EQ '16 & LMIC & 1,563 & 310 & 18 & 0.32 \\
+Mexico EQ '17 & LMIC & 2,010 & 400 & 12 & 0.10 \\
+Pakistan EQ '19 & LMIC & 1,958 & 389 & 4 & 0.56 \\
+Maryland FL '18 & HIC & 742 & 148 & 0 & 0.00 \\
+Midwest FL '19 & HIC & 1,880 & 373 & 9 & 0.00 \\
+Sri Lanka FL '17 & LMIC & 560 & 111 & 7 & 0.00 \\
+Kerala FL '18 & LMIC & 7,984 & 1,582 & 117 & 0.30 \\
+Harvey '17 & HIC & 9,112 & 1,805 & 66 & 0.02 \\
+Irma '17 & HIC & 9,396 & 1,862 & 25 & 0.03 \\
+Maria '17 & HIC & 7,277 & 1,442 & 141 & 0.01 \\
+Florence '18 & HIC & 6,264 & 1,241 & 11 & 0.00 \\
+Dorian '19 & HIC & 7,611 & 1,508 & 36 & 0.01 \\
+Idai '19 & LMIC & 3,933 & 779 & 28 & 0.00 \\
+Matthew$^\dagger$ '16 & mixed & 1,654 & 329 & 11 & 0.00 \\
+Canada WF$^\dagger$ '16 & HIC & 2,242 & 445 & 4 & 0.00 \\
+California WF$^\dagger$ '18 & HIC & 7,376 & 1,461 & 16 & 0.01 \\
+Greece WF$^\dagger$ '18 & HIC & 1,515 & 301 & 5 & 0.26 \\
+\bottomrule\end{tabular}\hfill
+\begin{tabular}[t]{@{}lcrrrr@{}}\toprule
+\multicolumn{6}{@{}l}{\emph{CrisisNLP}}\\
+Event & Inc. & Tweets & Test & Urg. & CM\% \\\midrule
+California EQ '14 & HIC & 773 & 234 & -- & 0.00 \\
+Chile EQ '14 & HIC & 1,438 & 433 & -- & 0.14 \\
+Pakistan EQ '13 & LMIC & 998 & 299 & -- & 0.20 \\
+Nepal EQ '15 & LMIC & 9,661 & 2,898 & -- & 0.42 \\
+India FL '14 & LMIC & 543 & 163 & -- & 0.00 \\
+Pakistan FL '14 & LMIC & 1,010 & 304 & -- & 0.00 \\
+Odile '14 & LMIC & 848 & 256 & -- & 0.00 \\
+Hagupit '14 & LMIC & 6,725 & 2,017 & -- & 0.13 \\
+Pam '15 & LMIC & 1,844 & 553 & -- & 0.11 \\
+\bottomrule\end{tabular}
 \end{table}
 
-\paragraph{HumAID.} We use the authors' release of HumAID \citep{alam2021humaid}: 76,484 English tweets from 19 disasters with the authors' own train, development and test split for each event. (The paper reports 77,196 labeled tweets; the difference is 712 tweets labeled ``don't know or can't judge,'' which are not in the released splits.) The release has ten humanitarian classes. ``Requests or urgent needs,'' the class that matters most to responders, has only 2,618 tweets (3.4\%); ``rescue, volunteering or donation effort'' is the largest with 21,277. The labels came from crowd workers, and agreement is similar for the two groups of events (Fleiss $\kappa$ 0.54 for LMIC and 0.56 for HIC events, from the per-event values in \citet{alam2021humaid}).
+\paragraph{HumAID.} We use the authors' release \citep{alam2021humaid}: 76,484 English tweets from 19 disasters (2016 to 2019), geo-filtered to the affected area, with the authors' train, development and test split per event. (The paper reports 77,196; the difference is 712 ``don't know or can't judge'' tweets that are not released.) The release has ten classes. ``Requests or urgent needs'' has only 2,618 tweets (3.4\%); ``rescue, volunteering or donation effort'' is the largest with 21,277. Crowd-worker agreement is similar for the two groups (Fleiss $\kappa$ 0.54 for LMIC and 0.56 for HIC events, from the per-event values in \citep{alam2021humaid}). Our build reproduces the released total and the urgent test count of every event.
 
-\paragraph{Income groups and the comparison set.} Each event gets the World Bank income group of the affected country in the year of the disaster. Six events are LMIC (Ecuador, Mexico and Pakistan earthquakes, Sri Lanka and Kerala floods, Cyclone Idai) and 12 are HIC. Hurricane Irma also struck several Caribbean islands, but most of its tweets concern Florida, so we count it as HIC and refit without it as a check. Hurricane Matthew hit countries of different income groups, and wildfires occur only in HIC events, so these four events are used for training only. The comparison set is the remaining 15 events (6 LMIC, 9 HIC) in three disaster types. Because the hurricane type has a single LMIC event, the hurricane contrast is effectively Cyclone Idai against five US hurricanes.
+\paragraph{Income groups and the comparison set.} Each event gets the World Bank income group of the affected country in the event year: 6 LMIC (Ecuador, Mexico and Pakistan earthquakes, Sri Lanka and Kerala floods, Cyclone Idai) and 12 HIC. Irma also struck Caribbean islands, but most of its tweets concern Florida, so it counts as HIC; we refit without it. Hurricane Matthew (several countries of different income) and the three wildfires (no LMIC counterpart) are used for training only. The comparison set has 15 events (6 LMIC, 9 HIC) in three types; the hurricane stratum is Cyclone Idai against five US hurricanes.
 
-\paragraph{Preprocessing.} We replace URLs and user mentions with placeholder tokens and split hashtags into words (\#KeralaFloods $\rightarrow$ ``kerala floods''). Some tweets appear, almost unchanged, in two events (for example, Hurricane Maria and the Puebla earthquake both happened in September 2017). We find near-duplicates across events with MinHash locality-sensitive hashing and confirm each candidate pair with the exact Jaccard similarity of word 3-grams ($\geq 0.8$). Of each pair, we remove the copy in the training or development split and never remove a test tweet. This removed 11 tweets from 12 pairs and leaves 76,473 tweets (53,521 train, 7,792 development, 15,160 test).
+\paragraph{Preprocessing and de-duplication.} We replace URLs and user mentions with placeholder tokens and split hashtags into words (\#KeralaFloods $\rightarrow$ ``kerala floods''). Some tweets appear almost unchanged in two events (e.g.\ Maria and the Mexico earthquake, both September 2017). We find candidate pairs with MinHash locality-sensitive hashing (128 permutations) and confirm each with the exact Jaccard similarity of word 3-shingles ($\geq 0.8$). Of each pair we remove the copy in the lower-priority split (train before development before test) and never a test tweet. This found 12 cross-event pairs, removed 11 tweets (one pair is in both test splits and kept), leaving 76,473 tweets (53,521 train, 7,792 development, 15,160 test).
 
-\paragraph{A hidden class.} We never train on ``missing or found people'' (358 tweets). These tweets stay in the test splits but are excluded from all accuracy metrics. This lets us test whether clustering the tweets a model is unsure about can rediscover a category the model never learned (Section~\tbd{RQ2}).
+\paragraph{A hidden class.} We never train on ``missing or found people'' (358 tweets in the release). Its 72 test tweets stay in the test splits but are excluded from all accuracy metrics and used only to validate clustering (Section~\ref{sec:rq2}).
 
-\paragraph{Metrics and which events enter them.} For each event, macro-F1 averages over the classes with at least five test tweets in that event. A single class set shared by all events would leave almost no classes, because many categories are rare in some events. Urgent-needs recall uses only the 13 events with at least five urgent test tweets (5 LMIC, 8 HIC); Maryland (0) and Pakistan (4) are excluded.
-
-\paragraph{External check: CrisisNLP.} To test whether the estimate holds beyond six LMIC events, we use nine disasters from CrisisNLP \citep{imran2016twitter}: seven in LMICs (Nepal 2015 and Pakistan 2013 earthquakes, India and Pakistan floods 2014, Typhoon Hagupit 2014, Hurricane Odile 2014, Cyclone Pam 2015) and two in HICs (California and Chile earthquakes 2014). We take them from the CrisisBench release \citep{alam2021crisisbench}, where the labels are already mapped onto one scheme, and map that scheme onto HumAID's. Eight classes map one-to-one. CrisisBench's ``response efforts'' (1,114 tweets, all in Nepal and Hagupit) and ``donation and volunteering'' both become HumAID's ``rescue, volunteering or donation effort.'' CrisisBench's benchmark data has no ``other relevant information'' class, so if a model predicts that class for a CrisisNLP tweet, we count it as wrong. The 9 events hold 23,844 tweets. We removed 4 near-duplicates within events and found none that copy a HumAID tweet, leaving 23,840. Each event is split 70/30, stratified by class with a fixed seed. The in-event model trains on HumAID plus the event's 70\%, the ``unseen'' model on HumAID alone, and both are scored on the event's 30\%. Only three CrisisNLP events have any urgent-needs tweets, so this check uses macro-F1 only. These events are older than all of our training data, and both HIC events are earthquakes, so the check mainly tests the LMIC side.
+\paragraph{External check: CrisisNLP.} Nine disasters from 2013 to 2015 in CrisisNLP \citep{imran2016twitter}: seven LMIC (Nepal and Pakistan earthquakes, India and Pakistan floods, Hurricane Odile, Typhoon Hagupit, Cyclone Pam) and two HIC (California and Chile earthquakes). We take them from CrisisBench \citep{alam2021crisisbench} and map its labels onto HumAID's. Eight classes map one-to-one; ``response efforts'' (1,114 tweets, all in Nepal and Hagupit) and ``donation and volunteering'' both become HumAID's rescue/donation class. CrisisBench's benchmark data has no ``other relevant information,'' so a model's prediction of that class always counts as wrong. The 9 events hold 23,844 tweets; we removed 4 near-duplicates within events, found none that copy a HumAID tweet, and split each event 70/30, stratified by class with a fixed seed. Only three events have any urgent tweets (151 in total), so this check uses macro-F1 only.
 
 % =====================================================================
 \section{Method}
-% Owner: Dharm
-\paragraph{Transfer drop.} For every event $e$ we train two models. The \emph{in-event} model learns from the training splits of all 19 events, and the \emph{leave-one-event-out} (LOEO) model learns from the training splits of the other 18. Development data come only from each model's training events, never from $e$, and both models are scored on the same test split of $e$. The transfer drop is
+\label{sec:method}
+\paragraph{Protocol: the transfer drop.} For each event $e$, the \emph{in-event} model trains on the training splits of all 19 events and the \emph{leave-one-event-out} (LOEO) model on the other 18. Development data come only from the model's training events, never from $e$, and both models are scored on the same test split of $e$. The transfer drop is
 \[
 \Drop_e = F_{\text{in}}(e) - F_{\text{LOEO}}(e),
 \]
-where $F$ is either macro-F1 over $e$'s classes with at least five test tweets or recall of ``requests or urgent needs.'' A positive $\Drop_e$ means the model loses accuracy when $e$ is new to it. On CrisisNLP the in-event model trains on all of HumAID plus the event's 70\%, the unseen model on HumAID alone, and we map both models' predicted labels onto the CrisisNLP classes before scoring.
+where $F$ is macro-F1 over $e$'s classes with at least five test tweets (the same class set for both models, so $\Drop_e$ is consistent) or recall of ``requests or urgent needs.'' Urgent recall uses the 13 events with $\geq 5$ urgent test tweets (5 LMIC, 8 HIC); Maryland (0) and Pakistan (4) are excluded. A positive $\Drop_e$ means the model loses accuracy when $e$ is new. On CrisisNLP the in-event model trains on all of HumAID plus the event's 70\%, the unseen model on HumAID alone, and both models' predictions are mapped onto the CrisisNLP classes before scoring.
 
-\paragraph{Models.} We use four classifiers of increasing capacity: TF-IDF uni- and bigrams with logistic regression, averaged word2vec vectors \citep{mikolov2013distributed} with logistic regression, $k$-nearest neighbours ($k=15$, cosine) on MiniLM sentence embeddings, and DistilBERT \citep{sanh2019distilbert}. All four use class weights $n/(K n_c)$ computed on each run's training labels, so rare classes such as urgent needs are not ignored. DistilBERT (\texttt{distilbert-base-uncased}) is fine-tuned with settings fixed before any results: maximum length 64 tokens, 3 epochs, learning rate $5\times10^{-5}$, batch size 32, AdamW with a linear schedule and 10\% warmup, and mixed precision. Weight decay (0) and gradient clipping (norm 1) follow the Hugging Face defaults. There is no early stopping; the development split is only monitored. The classical models are deterministic and run once; DistilBERT runs with three seeds, giving 90 runs (60 HumAID, 30 CrisisNLP). DistilBERT is our headline model.
+\paragraph{Models.} We use four classifiers of increasing capacity. (i) TF-IDF of uni- and bigrams (min.\ document frequency 2, sublinear TF) with logistic regression ($C=1$). (ii) Averaged word2vec \citep{mikolov2013distributed} vectors (Google News, 300 dimensions) with logistic regression. (iii) $k$-nearest neighbors ($k=15$, cosine) on MiniLM sentence embeddings (\texttt{all-MiniLM-L6-v2}), the same embeddings we reuse in RQ2. (iv) DistilBERT \citep{sanh2019distilbert} (\texttt{distilbert-base-uncased}), fine-tuned with settings fixed before any results: 64 tokens, 3 epochs, learning rate $5\times10^{-5}$, batch size 32, AdamW with a linear schedule and 10\% warmup, fp16, weight decay 0 and gradient clipping at norm 1, no early stopping (the development split is only monitored). All four use class weights $n/(Kn_c)$ computed on each run's training labels, so rare classes such as urgent needs are not ignored. The classical models are deterministic and run once per fold; DistilBERT runs with three seeds. DistilBERT is our headline model.
 
-\paragraph{RQ1: estimating the gap.} For each event we compute $\Drop_e$ with a paired bootstrap: we resample $e$'s test tweets 2,000 times per seed and score both models on the same resample, so the interval reflects test-set noise. Pooling the draws of the three seeds adds seed-to-seed noise; the point estimate is the mean over seeds. We then fit a random-effects meta-regression \citep{hartung2001refined}
+\paragraph{RQ1: estimating the gap.} For each event we compute $\Drop_e$ with a paired bootstrap: we resample $e$'s test tweets 2,000 times per seed and score both models on the same resample, so the interval reflects test-set noise; pooling the draws of the three seeds adds seed-to-seed noise. We then fit a random-effects meta-regression \citep{hartung2001refined}
 \[
-\Drop_e = \beta_0 + \beta_{\text{LMIC}}\,\mathbb{1}[e \in \text{LMIC}] + \gamma_{\text{type}(e)} + u_e + \varepsilon_e, \qquad u_e \sim \mathcal{N}(0,\tau^2),\; \varepsilon_e \sim \mathcal{N}(0, v_e),
+\Drop_e = \beta_0 + \beta_{\text{LMIC}}\,\mathbf{1}[e \in \text{LMIC}] + \gamma_{\text{type}(e)} + u_e + \varepsilon_e, \quad u_e \sim \mathcal{N}(0,\tau^2),\ \varepsilon_e \sim \mathcal{N}(0, v_e),
 \]
-where $v_e$ is the bootstrap variance of $\Drop_e$ and $\tau^2$ is estimated by REML. The regional gap is $\beta_{\text{LMIC}}$: how many more points an LMIC event loses than an HIC event of the same disaster type. We report its 95\% Hartung--Knapp interval, which uses a $t$ distribution and stays honest with few events \citep{inthout2014hksj}. Before seeing any results we fixed 5 recall points as the smallest gap that matters to responders (five more urgent requests missed per hundred). The exact permutation test over income labels within disaster types is reported only as a secondary line, with a Holm correction across the two HumAID metrics. Sensitivity refits use earthquakes and floods only, drop Hurricane Irma, and leave out each event in turn; the same model fit on the nine CrisisNLP events gives the external check.
+where $v_e$ is the bootstrap variance of $\Drop_e$ and $\tau^2$ is estimated by REML. The regional gap is $\beta_{\text{LMIC}}$: how many more points an LMIC event loses than an HIC event of the same type, with a 95\% Hartung--Knapp interval, which uses a $t$ distribution and stays honest with few events \citep{inthout2014hksj}. Before seeing results we fixed 5 recall points as the smallest gap that matters to responders (five more urgent requests missed per hundred) and four readings of the interval: a meaningful gap (CI above 5), a gap of uncertain size (CI above 0), no clear gap (CI includes 0), or a reversed gap (CI below 0). As secondary evidence we report the one-sided exact permutation test of income labels within type (all 360 arrangements for macro-F1, 108 for recall; Holm-corrected over the two HumAID metrics) and urgent recall pooled over each group's urgent tweets with a bootstrap CI. Sensitivity refits use earthquakes and floods only, leave out each type, drop Irma, leave out each event in turn, and add event size (log tweets) and Fleiss $\kappa$ as covariates. For the six HumAID fits of the classical models we cross-checked the result with R's \texttt{metafor}, which gave the same gaps and intervals. As income is entangled with language style, Twitter use and year, we claim association, not cause.
 
-\paragraph{RQ2: what goes with a large drop.} \emph{Shift.} For each held-out event we compare its test tweets with its LOEO training data in three ways: the Jensen--Shannon divergence of the unigram distributions, the share of test words never seen in training, and the mean cosine distance from each test tweet to its nearest training tweet in MiniLM space. We correlate each measure with $\Drop_e$ (Spearman, bootstrap CI over events). \emph{Uncertain tweets.} We pool the held-out test tweets of all 19 LOEO models, keep the 20\% with the lowest maximum softmax probability, embed them with MiniLM, reduce to 50 dimensions with PCA, and cluster them with $k$-means ($k$ chosen by silhouette in 2--20) and DBSCAN \citep{ester1996density}. We ask whether the LMIC share of this set exceeds its share of the pool, and whether any cluster recovers the hidden class. \emph{Token attributions.} For the 12 RQ3 events and each seed, we explain every urgent test tweet that the saved LOEO model misses, using Integrated Gradients \citep{sundararajan2017axiomatic} and LIME \citep{ribeiro2016should} for the wrongly predicted class. We keep each tweet's three words with the largest positive attribution and sort them, in this order, into \emph{need} words (a fixed list such as ``help,'' ``water,'' ``rescue''), \emph{regional} words (at least three times in the event and at least ten times more frequent there than in the training events), \emph{entities} (capitalized words), and \emph{other}. These categories are rough proxies, and the analysis is descriptive.
+\paragraph{RQ2: what goes with a large drop.} \emph{Shift.} For each held-out event we compare its test tweets with its LOEO training data: unigram Jensen-Shannon divergence (JSD), out-of-vocabulary (OOV) rate, and mean cosine distance to the nearest training tweet in MiniLM space. We correlate each with $\Drop_e$ across the 15 comparison events (13 for urgent recall, nine on CrisisNLP; Spearman, 2,000 bootstrap draws over events). \emph{Code-mixing.} A fastText language identifier (non-English if the top language is not English with $p \geq 0.5$) and a list of common romanized Hindi/Urdu words ($\geq 2$ distinct hits) measure how much non-English text is in each event. \emph{Uncertain tweets.} We pool the held-out test tweets of all 19 LOEO models (15,160 per seed), keep the 20\% with the lowest maximum softmax probability, embed them with MiniLM, reduce to 50 dimensions with PCA, and cluster with $k$-means ($k$ by silhouette in 2 to 20) and DBSCAN \citep{ester1996density} (min.\ 10 samples, $\varepsilon$ at the median 10th-neighbor distance). We ask whether LMIC tweets are over-represented among uncertain tweets and how well the best-matching cluster recovers the hidden class (precision, recall, binary adjusted Rand index). \emph{Attributions.} For the 12 RQ3 events and each seed, we explain every urgent test tweet the saved LOEO model misses with Integrated Gradients (IG; 50 steps) \citep{sundararajan2017axiomatic} and LIME (1,000 samples) \citep{ribeiro2016should} for the wrongly predicted class. We keep each tweet's three words with the largest positive attribution and sort them, in this order, into \emph{need} words (a fixed list of 45, such as ``help,'' ``water,'' ``rescue,'' ``relief''), \emph{regional} words ($\geq 3$ times in the event and $\geq 10\times$ more frequent there than in the training events), \emph{entities} (capitalized words) and \emph{other}.
 
-\paragraph{RQ3: two cheap fixes.} Both fixes run on 12 events (the 6 LMIC events and 6 HIC events: Italy, Kaikoura, Maryland, Midwest, Florence, Maria) with three seeds, and we compare the gap before and after on the same events. \emph{(a) Group-balanced reweighting} retrains each LOEO model with every training tweet weighted by its class weight times a group weight $g = (n_{\text{HIC}} + n_{\text{LMIC}})/(2 n_{\text{group}})$, so HIC and LMIC events carry equal total weight; Hurricane Matthew, which hit countries of different income, keeps weight 1. \emph{(b) A labeling budget} takes $k \in \{10, 50, 100\}$ tweets from the new event's training split, never its test split, either at random or as the tweet nearest each of $k$ $k$-means centroids of the split's MiniLM embeddings. It fine-tunes the saved LOEO model on them for one epoch (batch size $\min(32,k)$). These runs have only one to four optimizer steps, so we use no warmup: a single warmup step would give the first step a learning rate of zero, and with $k=10$ the model would not change at all. Because the gap before the fixes is not significantly different from zero, we report the gap after each fix with its CI rather than the share of the gap closed.
+\paragraph{RQ3: two cheap fixes.} On the 6 LMIC events and 6 type-matched HIC events (Italy, Kaikoura, Maryland, Midwest, Florence, Maria), three seeds each, we compare the gap before and after on the same events. \emph{(a) Group-balanced reweighting} retrains each LOEO model with each tweet's class weight multiplied by $g = (n_{\text{HIC}} + n_{\text{LMIC}})/(2 n_{\text{group}})$, so HIC and LMIC training events carry equal total weight; Hurricane Matthew keeps weight 1. \emph{(b) A labeling budget} takes $k \in \{10, 50, 100\}$ tweets from the new event's training split (never its test split, never seen by the LOEO model), chosen at random or as the tweet nearest each of $k$ $k$-means centroids of the split's MiniLM embeddings (diversity sampling), and fine-tunes the saved LOEO model on them for one epoch with batch size $\min(32,k)$. These runs have one to four optimizer steps, so we use no warmup: a warmup step would give the first step a learning rate of zero, and at $k=10$ the model would not change. Because the gap before the fixes includes zero, the ratio $1-\text{gap}_{\text{after}}/\text{gap}_{\text{before}}$ is unstable, so we report the gap after each fix with its CI.
+
+\paragraph{Hypotheses.} (H1, one-sided) $\Drop_e$ is larger for LMIC events, most of all in urgent-needs recall; (H2) the drop rises with shift, and missed LMIC urgent tweets hinge on regional tokens; (H3) clusters recover the hidden class well above chance; (H4) 50 cluster-selected tweets beat 50 random ones.
+
+\paragraph{Implementation and compute.} The classical models and all analyses run on a laptop. All DistilBERT runs used GPUs of the Rutgers iLab cluster, submitted from \texttt{rlab6} as Slurm batch jobs: 342 runs in about 6.6 GPU-hours (Appendix~\ref{app:repro}).
 
 % =====================================================================
 \section{Results}
-% Owner: Dharm (RQ1, RQ3, IG/LIME); Shweta supplies the RQ2 shift, code-mixing and clustering paragraphs.
-\tbd{RQ1 forest plots and pooled gaps (results/tables/rq1\_summary.csv); RQ2; RQ3 gap closure.}
+\subsection{RQ1: Is there a regional gap?}
+\label{sec:rq1}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figs/forest.pdf}
+\caption{DistilBERT transfer drop $\Drop_e$ per comparison event (mean of three seeds, 95\% paired-bootstrap CI), grouped by type (earthquake, flood, hurricane). Positive values mean the model loses accuracy when the event is new. Titles give the pooled LMIC$-$HIC gap with its Hartung--Knapp CI.}
+\label{fig:forest}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{Regional gap $\beta_{\text{LMIC}}$ (points; positive = LMIC events lose more), 95\% Hartung--Knapp CI, and one-sided permutation $p$ (Holm-corrected over the two HumAID metrics). \emph{EQ+FL}: earthquakes and floods only. \emph{LOO}: range of the estimate when each event is left out in turn.}
+\label{tab:rq1}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Model & Data, metric & Gap & 95\% CI & $p$ (Holm) & EQ+FL & LOO range \\
+\midrule
+TF-IDF + LR & HumAID, macro-F1 & $+1.1$ & $[-1.8, +4.0]$ & 0.33 & $+2.7$ & $+0.1$ to $+2.6$ \\
+ & HumAID, urgent recall & $+5.6$ & $[-8.0, +19.2]$ & 0.33 & $+14.8$ & $+1.4$ to $+13.0$ \\
+ & CrisisNLP, macro-F1 & $+0.8$ & $[-4.9, +6.5]$ & -- & -- & $-2.8$ to $+3.4$ \\
+word2vec + LR & HumAID, macro-F1 & $+0.9$ & $[-0.9, +2.8]$ & 0.16 & $+0.7$ & $+0.6$ to $+1.1$ \\
+ & HumAID, urgent recall & $+1.7$ & $[-12.0, +15.4]$ & 0.56 & $+5.5$ & $-2.8$ to $+5.4$ \\
+ & CrisisNLP, macro-F1 & $-2.9$ & $[-13.7, +7.9]$ & -- & -- & $-6.8$ to $+0.4$ \\
+kNN (MiniLM) & HumAID, macro-F1 & $-1.7$ & $[-10.8, +7.4]$ & 0.65 & $+1.8$ & $-4.8$ to $+2.3$ \\
+ & HumAID, urgent recall & $+17.3$ & $[-22.9, +57.5]$ & 0.33 & $+41.5$ & $+5.0$ to $+37.6$ \\
+ & CrisisNLP, macro-F1 & $+3.5$ & $[-23.3, +30.3]$ & -- & -- & $-1.4$ to $+8.1$ \\
+\textbf{DistilBERT} & HumAID, macro-F1 & $\mathbf{+0.5}$ & $[-2.4, +3.3]$ & 0.30 & $+2.5$ & $-0.6$ to $+2.5$ \\
+ & HumAID, urgent recall & $\mathbf{+4.6}$ & $[-8.6, +17.8]$ & 0.30 & $+6.4$ & $+2.5$ to $+6.5$ \\
+ & CrisisNLP, macro-F1 & $+0.8$ & $[-16.9, +18.5]$ & -- & -- & $-6.0$ to $+7.1$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{The gap is small and uncertain.} Figure~\ref{fig:forest} shows every DistilBERT event (full numbers in Table~\ref{tab:perevent}, Appendix~\ref{app:extra}). In macro-F1 most drops are within $\pm 2$ points and the per-event intervals overlap zero; only Florence (HIC, $+3.5$, CI $+0.1$ to $+6.7$) excludes it. The pooled gap is $+0.5$ points (CI $-2.4$ to $+3.3$), and the between-event variance $\tau^2$ is estimated at zero: the events differ no more than their test-set noise allows. In urgent-needs recall the per-event intervals are wide, since most events have 5 to 36 urgent test tweets. Kerala is the only event whose drop excludes zero ($+8.3$, CI $+1.7$ to $+16.3$), and the largest drops in the other direction are mostly HIC (Florence $-18.2$, Italy $-11.1$, Sri Lanka $-9.5$, Irma $-9.3$): there the model does \emph{better} on urgent requests when it has not seen the event. The pooled gap is $+4.6$ points (CI $-8.6$ to $+17.8$). Pooling urgent tweets per group gives the same picture: LMIC events lose 5.5 recall points (182 urgent tweets; CI $-0.5$ to $+11.5$), HIC events 1.7 (299; CI $-2.7$ to $+6.0$), a difference of 3.8 points (CI $-2.5$ to $+10.5$). By our pre-set reading, both metrics show \emph{no clear gap}.
+
+\paragraph{The sign is stable, the size is not settled.} Across the four models (Table~\ref{tab:rq1}), the HumAID gap is positive in seven of eight model-metric pairs, larger in urgent recall than in macro-F1 for every model, and larger again in seven of eight pairs when only earthquakes and floods are used (all but word2vec macro-F1; DistilBERT: $+2.5$ macro-F1, CI $-0.1$ to $+5.0$; $+6.4$ recall). Table~\ref{tab:sens} lists every DistilBERT refit. Leaving out earthquakes or floods instead brings the DistilBERT macro-F1 gap to $-0.4$ and $-0.5$. Dropping Irma changes nothing ($+0.5$ and $+4.5$), and adjusting for event size and annotator agreement neither ($+0.2$ and $+4.9$). Leaving out each event keeps the DistilBERT recall gap between $+2.5$ and $+6.5$; the macro-F1 gap is most sensitive to Cyclone Idai (without it, $+2.5$), the only LMIC hurricane. No permutation test is significant, even before Holm correction (smallest raw $p$ = 0.078, word2vec macro-F1). H1 is therefore not supported: the data are consistent with no gap, but also with an urgent-recall gap well above our 5-point threshold, which an interval from only five LMIC events cannot rule out.
+
+\paragraph{CrisisNLP does not narrow the interval.} On the nine older events every DistilBERT drop is positive and much larger than in HumAID: from 0.9 points for Pakistan 2013 to 14.0 for Nepal and 20.9 for Typhoon Hagupit. But the two HIC earthquakes also drop (California 9.5, Chile 4.4), so the type-adjusted gap is $+0.8$ with a CI of $\pm 18$ points, and the other models agree (Table~\ref{tab:rq1}). Events from 2013 to 2015 are hard for a model trained on data from 2016 to 2019, whatever their income group.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{Mean macro-F1 (\%) over comparison events when the model has seen the event (\emph{In}) and when it has not (\emph{LOEO}), and the mean drop $\Drop$. Unadjusted for disaster type.}
+\label{tab:level}
+\begin{tabular}{@{}lrrrrrrrrrrrr@{}}
+\toprule
+ & \multicolumn{6}{c}{HumAID} & \multicolumn{6}{c}{CrisisNLP} \\
+\cmidrule(lr){2-7}\cmidrule(lr){8-13}
+ & \multicolumn{3}{c}{LMIC (6)} & \multicolumn{3}{c}{HIC (9)} & \multicolumn{3}{c}{LMIC (7)} & \multicolumn{3}{c}{HIC (2)} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}\cmidrule(lr){11-13}
+Model & In & LOEO & $\Drop$ & In & LOEO & $\Drop$ & In & LOEO & $\Drop$ & In & LOEO & $\Drop$ \\
+\midrule
+TF-IDF + LR & 64.4 & 60.5 & +3.9 & 68.0 & 65.5 & +2.5 & 59.7 & 51.6 & +8.0 & 79.1 & 73.2 & +5.9 \\
+word2vec + LR & 61.1 & 59.7 & +1.4 & 64.4 & 63.2 & +1.2 & 57.9 & 52.7 & +5.3 & 76.4 & 68.7 & +7.7 \\
+kNN (MiniLM) & 46.8 & 47.1 & $-$0.3 & 54.5 & 52.3 & +2.2 & 50.3 & 42.4 & +7.8 & 64.7 & 57.8 & +6.9 \\
+DistilBERT & 68.8 & 67.7 & +1.1 & 72.9 & 72.3 & +0.6 & 68.2 & 59.9 & +8.3 & 83.8 & 76.8 & +7.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{The clearer difference is in level.} Table~\ref{tab:level} sets the drop beside the scores themselves; this comparison was not part of our pre-set plan and has no interval, so we treat it as exploratory. For every model, LMIC events have lower macro-F1 than HIC events both when the model has seen them and when it has not: 68.8 vs.\ 72.9 in-event and 67.7 vs.\ 72.3 unseen for DistilBERT, and 68.2 vs.\ 83.8 in-event on CrisisNLP. Most of what an LMIC event loses relative to an HIC event is therefore already there when the model has seen it, and is not a transfer effect. (The proposal cited the opposite ordering from HumAID's weighted F1, which is dominated by the large classes.) The level gap is specific to macro-F1: urgent-needs recall is \emph{not} lower for LMIC events (DistilBERT in-event, pooled over urgent tweets: 73.3\% LMIC vs.\ 65.2\% HIC), so the LMIC disadvantage lies in the smaller humanitarian classes rather than in urgent requests. Because macro-F1 averages over each event's own classes with at least five test tweets, part of this level difference may also come from which classes the smaller LMIC test sets include.
+
+\subsection{RQ2: What goes with a large drop?}
+\label{sec:rq2}
+
+\paragraph{LMIC events are more shifted, but shift does not predict the drop.} LMIC test sets are further from their training data in vocabulary (mean JSD 0.35 vs.\ 0.27; OOV rate 6.3\% vs.\ 3.9\%; Kerala has the highest OOV rate, 12.6\%), though not in embedding space (nearest-neighbor distance 0.33 vs.\ 0.36). Yet none of the three measures correlates with the DistilBERT drop: Spearman $\rho$ is $-0.16$, $-0.06$ and $-0.24$ for macro-F1 and $+0.10$, $-0.25$ and $-0.29$ for urgent recall, and every interval includes zero. Where the classical models show a clear correlation, it is \emph{negative}: TF-IDF's macro-F1 drop falls with embedding distance ($\rho=-0.65$, CI $-0.94$ to $-0.15$), and word2vec's and kNN's with JSD ($\rho=-0.53$ and $-0.54$). Events far from the training tweets are hard for both the in-event and the LOEO model, so the difference between them shrinks. On CrisisNLP, embedding distance tends to go with a larger DistilBERT drop ($\rho=+0.67$, CI $-0.03$ to $+0.98$, nine events), led by Hagupit and Nepal. The first half of H2 is not supported on HumAID.
+
+\paragraph{Non-English text is not the explanation.} The language identifier and the romanized word list together flag at most 0.56\% of any event's tweets (Table~\ref{tab:events}). The highest shares are Pakistan (0.56\%, all romanized Urdu), Italy (0.42\%, Italian), Ecuador (0.32\%, Spanish) and Kerala (0.30\%, mostly romanized Hindi/Urdu plus a few Tamil and Malayalam tweets); in CrisisNLP, Nepal reaches 0.42\%. The data are nearly pure English, so code-mixing cannot explain much of any difference we measure.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{Categories of the top three attributed words of missed urgent requests (share of words, \%) for the LOEO DistilBERT model. 12 RQ3 events, three seeds; $n$ = missed urgent tweets. The class predicted instead was rescue/volunteering/donation for 47\% (HIC) and 55\% (LMIC), sympathy and support for 13\% and 18\%, and not humanitarian for 20\% and 5\%.}
+\label{tab:attr}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+ & \multicolumn{4}{c}{Integrated Gradients} & \multicolumn{4}{c}{LIME} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+Group ($n$) & Need & Regional & Entity & Other & Need & Regional & Entity & Other \\
+\midrule
+HIC (141) & 26.5 & 7.6 & 8.7 & 57.2 & 19.0 & 6.7 & 12.1 & 62.2 \\
+LMIC (181) & 33.1 & 10.3 & 5.9 & 50.6 & 26.6 & 7.7 & 7.4 & 58.3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Missed LMIC requests turn more on need words than on regional words.} Table~\ref{tab:attr} (and Figure~\ref{fig:attr}) sorts the words that drove 322 misses of urgent requests (each missed tweet counted once per seed, over three seeds). In both groups most top words are function words or general crisis words (``other''). Need words are the next largest category and are \emph{more} common for LMIC misses (IG 33\% vs.\ 27\%; LIME 27\% vs.\ 19\%), while regional words are rare for both (7 to 10\%) and entities are less common for LMIC. The top IG words for LMIC misses are ``relief'' (54 misses), ``help'' (32), ``aid,'' ``donate'' and ``food''; for HIC they are ``help'' (37), ``relief,'' ``please,'' ``aid'' and ``donate,'' with ``Puerto'' and ``Rico'' the only frequent place words. Over half the missed LMIC requests are predicted as ``rescue, volunteering or donation effort,'' and only 5\% as not humanitarian (20\% for HIC). The picture is a class-boundary problem: an LMIC request for relief supplies reads like a donation appeal, and the model files it there. The second half of H2 is not supported. IG and LIME share only 40\% of their top-three words on the same tweet (41\% LMIC, 40\% HIC), so these shares are rough.
+
+\paragraph{Uncertain tweets cluster by event, not by need.} The 20\% least-confident held-out tweets (3,032 per seed) contain LMIC tweets in proportion to the pool (22.7 to 23.9\% vs.\ 23.6\%), and the share of uncertain tweets is the same for both groups (19.9\% LMIC, 20.2\% HIC), so LMIC tweets are not systematically less confident. Silhouette picks $k=12$ for $k$-means, but the score is low (0.12), and the clusters mostly reproduce events (Figure~\ref{fig:clusters} in Appendix~\ref{app:extra}): one is 99\% Kerala (370 tweets, 7.6\% urgent vs.\ 4.2\% in the uncertain set), one is all Cyclone Idai, others are Harvey, Irma, Maria, Florence, Dorian, the wildfires, job advertisements, political tweets, and a mixed earthquake cluster (57\% LMIC). ARI with the true labels is only 0.02 to 0.03. The hidden class is enriched in the uncertain set: 24 to 31 of its 72 test tweets fall below the threshold (0.8 to 1.0\% of the set vs.\ 0.47\% of the pool). The best $k$-means cluster (in seed 0, a cluster of US flood tweets) holds 39 to 42\% of them, but at a precision of only 4.1 to 4.7\% (binary ARI 0.06). The classical models give similar or slightly better recovery (TF-IDF: precision 7.4\%, recall 40\%; word2vec: 5.8\%, 57\%), and DBSCAN produces one giant cluster for every model. H3 holds only weakly: clustering finds the hidden class at five to ten times its base rate, but not as a cluster a responder could read off.
+
+\subsection{RQ3: Can we close it cheaply?}
+\label{sec:rq3}
+
+
+
+\paragraph{Neither fix moves the gap measurably.} On the 12 RQ3 events the gap before any fix is $+0.5$ macro-F1 points (CI $-2.8$ to $+3.9$) and $+4.3$ recall points ($-9.3$ to $+18.0$). Group-balanced reweighting brings the recall gap to $+0.5$ ($-11.5$ to $+12.5$), but the macro-F1 gap rises slightly to $+1.2$ ($-1.9$ to $+4.3$), and the per-event changes point in different directions: Kerala's recall drop grows from 8.3 to 14.8 points, while Ecuador's and Mexico's fall to zero or below. With a labeling budget, the recall gap after the fix ranges from $+1.5$ to $+5.6$ points and the macro-F1 gap from $+0.6$ to $+2.1$, with no trend in $k$ (Figure~\ref{fig:rq3} in Appendix~\ref{app:extra}). All intervals overlap the gap before the fix.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{Urgent-needs recall (\%), pooled over each group's urgent test tweets (number in parentheses) on the RQ3 events with $\geq 5$ urgent tweets, for the in-event model, the LOEO model, and the LOEO model fine-tuned on $k$ labeled tweets of the new event.}
+\label{tab:budget}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+ & & & \multicolumn{3}{c}{Random $k$} & \multicolumn{3}{c}{Centroid $k$} \\
+\cmidrule(lr){4-6}\cmidrule(lr){7-9}
+Group & In-event & LOEO & 10 & 50 & 100 & 10 & 50 & 100 \\
+\midrule
+LMIC (182) & 73.3 & 67.8 & 68.7 & 69.4 & 74.0 & 69.8 & 67.2 & 69.6 \\
+HIC (172) & 75.0 & 72.7 & 72.9 & 76.0 & 78.5 & 74.4 & 65.3 & 69.2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{A random budget helps both groups equally.} The budget does help in absolute terms (Table~\ref{tab:budget}): 100 random labeled tweets raise pooled urgent recall on the five LMIC events from 67.8\% (LOEO) to 74.0\%, slightly above the in-event model (73.3\%), and on the matched HIC events from 72.7\% to 78.5\%. Ten or fifty tweets add little. Because both groups gain about six points at $k=100$ with random sampling, the gap stays where it was. A budget fine-tune typically takes under a second (0.6\,s on average), so this gain is nearly free once the tweets are labeled.
+
+\paragraph{Diversity sampling does not beat random sampling.} Choosing tweets at $k$-means centroids is no better than choosing them at random (H4 not supported). For LMIC events the centroid-minus-random difference in pooled urgent recall is $+1.1$, $-2.2$ and $-4.4$ points at $k=10$, 50 and 100, and for HIC events $+1.6$, $-10.7$ and $-9.3$, all with CIs that include zero. Centroids pick typical tweets of the new event, and urgent requests (3.4\% of tweets) are not typical; even random draws at $k=100$ contain only about three of them.
+
+% =====================================================================
+\section{Discussion}
+Our estimates neither show nor rule out a regional transfer gap. Three findings are clearer than the gap itself. First, in an exploratory comparison without an interval, the LMIC disadvantage is mainly one of \emph{level}: LMIC events score about four macro-F1 points lower whether or not the model has seen them, so this difference is not a transfer effect, and more LMIC training data of the same kind may not remove it (we did not test this). Second, the urgent requests that the model misses in LMIC events are not lost on place names; they are requests for relief that the model files as donation or volunteering efforts. A clearer definition of the boundary between ``requests or urgent needs'' and ``rescue, volunteering or donation effort,'' or a second-stage classifier for that pair, is a more promising fix than reweighting by region. Third, a hundred randomly chosen labeled tweets from the new event lift urgent recall by about six points in both groups for under a second of compute, so a labeling budget is worth using for its own sake even though it does not close a regional gap. Finally, CrisisNLP shows that time matters at least as much as region: for DistilBERT, events from 2013 to 2015 lose 7 to 8 macro-F1 points on average in both groups.
 
 % =====================================================================
 \section{Limitations}
 \label{sec:limits}
-% Owner: Shweta
-\paragraph{English only.} HumAID and CrisisNLP keep only tweets that Twitter marked as English. In most of our LMIC events many people post in other languages: Spanish in Ecuador and Mexico, Urdu in Pakistan, Sinhala and Tamil in Sri Lanka, Malayalam in Kerala, Portuguese in Mozambique. None of these posts reach the classifier. We checked how much non-English text slipped through: a fastText language identifier plus a list of common romanized Hindi/Urdu words flags at most 0.56\% of any event's tweets (Table~\ref{tab:events}). So the data is almost purely English, and language mixing cannot explain much of any gap we measure. The real gap that responders face is probably larger than ours, because the posts most likely to be missed are not in the data at all. The English posts that remain may also come disproportionately from media outlets and aid organizations rather than from affected people. Our word list does not cover romanized Malayalam, Sinhala or Tamil.
+\paragraph{English only.} HumAID and CrisisNLP keep only tweets marked as English, while many people in our LMIC events post in Spanish, Urdu, Sinhala, Tamil, Malayalam or Portuguese. None of these posts reach the classifier, so the gap that responders face is probably larger than ours. Our word list does not cover romanized Malayalam, Sinhala or Tamil.
 
-\paragraph{Income group is a coarse proxy.} We group events by the country's income level, but income goes together with other differences: language, how widely Twitter is used, the year of the event and the kind of damage. The LMIC hurricane contrast rests on Cyclone Idai alone, and the earthquake and flood contrasts on two or three events per side. Our estimates describe an association between income group and transfer drop, not a cause.
+\paragraph{Few events, coarse proxy.} With six LMIC events, every pooled estimate has a wide interval, per-event urgent recall rests on as few as five tweets, and the hurricane contrast rests on Cyclone Idai alone. A null result means ``no gap larger than the interval allows,'' not ``no gap.'' Income goes together with language, Twitter use, year and kind of damage, so our estimates describe an association. CrisisNLP adds seven LMIC events, but they are older, and both HIC events are earthquakes.
 
-\paragraph{Few events.} With six LMIC events in HumAID, every pooled estimate has a wide confidence interval, and per-event urgent-needs recall rests on as few as five tweets. A null result therefore means ``no gap larger than the interval allows,'' not ``no gap.'' CrisisNLP adds seven LMIC events, but they are older (2013--2015), and its two HIC events are both earthquakes.
-
-\paragraph{Label mapping.} Using CrisisNLP requires mapping its labels onto HumAID's. Two decisions affect the scores: ``response efforts'' is merged into HumAID's rescue/donation class, and predictions of ``other relevant information'' always count as errors. Both are fixed in our configuration and apply equally to the in-event and unseen models.
-
-\paragraph{From Twitter to deployment.} All events come from Twitter between 2013 and 2019. Platforms, user populations and data access have changed since then, so the size of the gap on today's platforms may differ.
+\paragraph{Analysis choices.} The attribution categories are rough proxies (the frequency rule counts ``earthquake'' and ``camps'' as regional in some events), and the two attribution methods agree on only 40\% of words. The CrisisNLP label mapping merges ``response efforts'' into HumAID's rescue/donation class and counts predictions of ``other relevant information'' as errors, equally for both models.
 
 % =====================================================================
 \section{Conclusion}
-% Owner: both
-\tbd{Written last.}
+We asked whether a crisis-tweet classifier loses more accuracy, and misses more urgent requests, when a new disaster strikes a lower-income region. To answer it, we compared each event's transfer drop between LMIC and HIC disasters of the same type, using four classifiers, 342 DistilBERT runs and an external check on nine CrisisNLP disasters. For DistilBERT, unseen LMIC events lose 0.5 more macro-F1 points (95\% CI $-2.4$ to $+3.3$) and 4.6 more urgent-needs recall points ($-8.6$ to $+17.8$) than unseen HIC events. The sign is positive for most models and sensitivity checks, but every interval includes zero, and none rules out a recall gap above our 5-point threshold. So the data neither confirm nor rule out a regional transfer gap. What they do suggest, in an exploratory comparison, is a difference in level: LMIC events have about four points lower macro-F1 whether or not the model has seen them, and the CrisisNLP events lose 7 to 8 points on average in both income groups for DistilBERT, so the age of an event matters at least as much as its region.
+
+The other analyses explain where the difficulty lies, and they point to fixes other than the ones we tested. LMIC test sets are further from the training data in vocabulary, but shift does not predict the drop, and non-English text makes up under 0.6\% of any event. The urgent requests the model misses in LMIC events turn more often on general need words such as ``relief'' and ``help'' than on place names, and over half are filed as donation or volunteering efforts. Clustering the tweets a model is unsure about mostly recovers events rather than needs, and finds the hidden class only weakly. Group-balanced reweighting and a labeling budget of 10 to 100 tweets leave the gap unchanged, and choosing tweets at $k$-means centroids is no better than choosing them at random. Even so, 100 randomly chosen labeled tweets raise urgent recall by about six points in both groups, for less than a second of fine-tuning. Future work should sharpen the boundary between ``requests or urgent needs'' and ``rescue, volunteering or donation effort.'' It should also add more LMIC disasters, and above all tweets in the languages people in those regions actually post in, since the English-only data leaves out the posts most likely to be missed.
+
+% =====================================================================
+
+\section{Member Contributions}
+The three of us shared the core of the project. Together we framed the research questions, chose the comparison design and decided in advance on the 5-point threshold for a meaningful gap. All three of us also interpreted the results and wrote the final report. Some of the work was done in pairs. Shweta Malabade and Dharm Patel built the gap-estimation pipeline: the paired bootstrap, the random-effects meta-regression with Hartung--Knapp intervals, and the sensitivity checks. Dharm Patel and Sneha Javalekar ran the DistilBERT experiments on Rutgers iLab (\texttt{rlab6}) and checked the logged runs, and Shweta Malabade and Sneha Javalekar prepared the CrisisNLP external check and the report's tables and figures. On her own, Shweta Malabade set up the repository, configuration and test suite, and built the HumAID data pipeline with its de-duplication and count checks. She also ran the three classical models on all folds and drafted the Introduction, Related Work, Data and Limitations sections. Dharm Patel implemented DistilBERT and ran both fixes, group-balanced reweighting and the labeling budget, along with the gap-closure analysis. He also wrote the Method section and the results for RQ1 and RQ3. Sneha Javalekar carried out the RQ2 analyses: distribution shift, code-mixing, clustering of uncertain tweets with the hidden-class validation, and the IG/LIME token attributions. She also wrote the RQ2 results, the Discussion and the Conclusion, and made the presentation slides.
+
 
 \small
-\begin{thebibliography}{16}
-\setlength{\itemsep}{1pt}
+\input{bib.tex}
 
-\bibitem[Alam et~al.(2021a)]{alam2021crisisbench}
-F.~Alam, H.~Sajjad, M.~Imran, and F.~Ofli.
-\newblock {CrisisBench}: Benchmarking crisis-related social media datasets for humanitarian information processing.
-\newblock In \emph{Proceedings of ICWSM}, 2021.
+\normalsize
+\appendix
+\section{Changes from the proposal}
+\begin{itemize}
+\item \textbf{Data details.} The release has 76,484 tweets and 358 ``missing or found people'' tweets (the proposal quoted the paper's 77,196 and 435). Urgent recall uses events with $\geq 5$ urgent test tweets, which excludes Maryland (0) and Pakistan (4).
+\item \textbf{Secondary lines.} The permutation test is Holm-corrected over the two HumAID metrics, and we add urgent recall pooled over each group's urgent tweets as a second view of the same question.
+\item \textbf{Exploratory analyses.} The level comparison (Table~\ref{tab:level}) and the absolute effect of the labeling budget (Table~\ref{tab:budget}) were not in the proposal; they have no pre-set reading.
+\item \textbf{Reporting the fixes.} Because the gap before the fixes includes zero, we report the gap after each fix with its CI rather than the share of the gap closed.
+\item \textbf{Budget fine-tuning.} With one to four optimizer steps per run, the budget fine-tunes use no warmup step (Section~\ref{sec:method}).
+\item \textbf{Compute.} All DistilBERT runs used the Rutgers iLab GPU cluster rather than Colab: 342 runs in about 6.6 GPU-hours, less than planned.
+\end{itemize}
 
-\bibitem[Alam et~al.(2021b)]{alam2021humaid}
-F.~Alam, U.~Qazi, M.~Imran, and F.~Ofli.
-\newblock {HumAID}: Human-annotated disaster incidents data from {T}witter with deep learning benchmarks.
-\newblock In \emph{Proceedings of ICWSM}, 2021.
+\section{Additional results}
+\label{app:extra}
 
-\bibitem[Ester et~al.(1996)]{ester1996density}
-M.~Ester, H.-P. Kriegel, J.~Sander, and X.~Xu.
-\newblock A density-based algorithm for discovering clusters in large spatial databases with noise.
-\newblock In \emph{Proceedings of KDD}, 1996.
+\begin{table}[h]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\caption{DistilBERT per event (mean of three seeds): macro-F1 and urgent-needs recall (\%) in-event and LOEO, the drop $\Drop$ with its 95\% paired-bootstrap CI, and the event's shift from its LOEO training data (JSD; OOV rate in \%). $^\dagger$Training only, not in the comparison.}
+\label{tab:perevent}
+\begin{tabular}{@{}llrrlrrlrr@{}}
+\toprule
+ & & \multicolumn{3}{c}{Macro-F1} & \multicolumn{3}{c}{Urgent-needs recall} & \multicolumn{2}{c}{Shift} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}\cmidrule(lr){9-10}
+Event & Inc. & In & LOEO & $\Drop$ [CI] & In & LOEO & $\Drop$ [CI] & JSD & OOV \\
+\midrule
+Ecuador EQ & LMIC & 67.9 & 67.4 & +0.6 [$-$5.7, +7.9] & 55.6 & 50.0 & +5.6 [$-$10.5, +23.5] & 0.38 & 3.3 \\
+Mexico EQ & LMIC & 70.4 & 66.3 & +4.1 [$-$7.3, +12.7] & 80.6 & 72.2 & +8.3 [$-$20.0, +37.5] & 0.33 & 2.3 \\
+Pakistan EQ & LMIC & 75.8 & 71.8 & +4.0 [$-$2.7, +10.4] & -- & -- & --  & 0.36 & 7.0 \\
+Italy EQ & HIC & 77.8 & 77.9 & $-$0.1 [$-$8.0, +6.4] & 50.0 & 61.1 & $-$11.1 [$-$50.0, +0.0] & 0.40 & 4.0 \\
+Kaikoura EQ & HIC & 78.2 & 79.0 & $-$0.8 [$-$5.5, +3.3] & 80.0 & 80.0 & +0.0 [+0.0, +0.0] & 0.35 & 7.0 \\
+Sri Lanka FL & LMIC & 65.0 & 67.0 & $-$2.0 [$-$11.0, +6.8] & 38.1 & 47.6 & $-$9.5 [$-$42.9, +0.0] & 0.48 & 4.7 \\
+Kerala FL & LMIC & 63.5 & 61.4 & +2.1 [$-$0.6, +5.2] & 80.9 & 72.6 & +8.3 [+1.7, +16.3] & 0.28 & 12.6 \\
+Maryland FL & HIC & 83.3 & 81.7 & +1.6 [$-$4.8, +8.9] & -- & -- & --  & 0.38 & 4.5 \\
+Midwest FL & HIC & 66.4 & 67.5 & $-$1.2 [$-$6.1, +3.2] & 66.7 & 66.7 & +0.0 [$-$28.6, +28.6] & 0.27 & 3.3 \\
+Cyclone Idai & LMIC & 70.1 & 72.1 & $-$1.9 [$-$6.7, +2.2] & 58.3 & 61.9 & $-$3.6 [$-$27.3, +26.7] & 0.27 & 7.8 \\
+Harvey & HIC & 72.2 & 71.9 & +0.3 [$-$1.4, +2.0] & 60.1 & 54.5 & +5.6 [$-$3.1, +15.4] & 0.21 & 2.7 \\
+Irma & HIC & 70.4 & 69.6 & +0.8 [$-$1.0, +2.5] & 58.7 & 68.0 & $-$9.3 [$-$25.0, +5.6] & 0.19 & 2.6 \\
+Maria & HIC & 70.9 & 71.1 & $-$0.2 [$-$2.6, +2.1] & 78.3 & 73.5 & +4.7 [$-$1.4, +10.6] & 0.24 & 2.0 \\
+Florence & HIC & 71.2 & 67.7 & +3.5 [+0.1, +6.7] & 51.5 & 69.7 & $-$18.2 [$-$50.0, +0.0] & 0.20 & 3.4 \\
+Dorian & HIC & 65.8 & 64.3 & +1.5 [$-$0.7, +3.7] & 32.4 & 33.3 & $-$0.9 [$-$7.9, +5.6] & 0.21 & 5.6 \\
+Matthew$^\dagger$ & mixed & 72.7 & 70.6 & +2.0 [$-$2.6, +6.6] & 69.7 & 72.7 & $-$3.0 [$-$23.1, +0.0] & -- & -- \\
+Canada WF$^\dagger$ & HIC & 67.8 & 69.1 & $-$1.2 [$-$5.1, +2.2] & -- & -- & --  & -- & -- \\
+California WF$^\dagger$ & HIC & 73.1 & 71.0 & +2.1 [$-$1.1, +4.9] & 58.3 & 64.6 & $-$6.2 [$-$25.0, +9.1] & -- & -- \\
+Greece WF$^\dagger$ & HIC & 66.6 & 65.9 & +0.8 [$-$6.1, +6.7] & 66.7 & 73.3 & $-$6.7 [$-$60.0, +50.0] & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
 
-\bibitem[Gupta et~al.(2026)]{gupta2026cross}
-K.~Gupta, J.~Ativo, A.~Tran, H.~Li, D.~Caragea, and C.~Caragea.
-\newblock Cross-disaster domain adaptation using co-training variants.
-\newblock In \emph{Proceedings of ISCRAM}, 2026.
+\begin{table}[h]
+\centering
+\footnotesize
+\caption{DistilBERT gap under each sensitivity refit (points, 95\% Hartung--Knapp CI). Events: macro-F1; urgent recall (LMIC/HIC).}
+\label{tab:sens}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Refit & Events & Macro-F1 gap & Urgent-recall gap \\
+\midrule
+Main & 15 (6/9); 13 (5/8) & $+0.5$ $[-2.4, +3.3]$ & $+4.6$ $[-8.6, +17.8]$ \\
+Earthquakes and floods only & 9 (5/4); 7 (4/3) & $+2.5$ $[-0.1, +5.0]$ & $+6.4$ $[-6.7, +19.4]$ \\
+Without earthquakes & 10 (3/7); 9 (3/6) & $-0.4$ $[-4.3, +3.5]$ & $+1.3$ $[-25.9, +28.6]$ \\
+Without floods & 11 (4/7); 10 (3/7) & $-0.5$ $[-4.4, +3.4]$ & $+4.1$ $[-11.6, +19.8]$ \\
+Without Irma & 14 (6/8); 12 (5/7) & $+0.5$ $[-2.5, +3.5]$ & $+4.5$ $[-8.2, +17.2]$ \\
+Adjusted for size and $\kappa$ & 15 (6/9); 13 (5/8) & $+0.2$ $[-2.9, +3.4]$ & $+4.9$ $[-9.6, +19.5]$ \\
+\bottomrule
+\end{tabular}
+\end{table}
 
-\bibitem[Hartung and Knapp(2001)]{hartung2001refined}
-J.~Hartung and G.~Knapp.
-\newblock A refined method for the meta-analysis of controlled clinical trials with binary outcome.
-\newblock \emph{Statistics in Medicine}, 20(24):3875--3889, 2001.
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\textwidth]{figs/rq3_gap_closure__distilbert.png}
+\caption{Regional gap on the 12 RQ3 events (macro-F1) and the 10 of them with $\geq 5$ urgent test tweets (urgent recall), before any fix ($k=0$), after fine-tuning on $k$ labeled tweets of the new event, and after group-balanced reweighting. DistilBERT, three seeds, 95\% Hartung--Knapp CIs.}
+\label{fig:rq3}
+\end{figure}
 
-\bibitem[Imran et~al.(2016)]{imran2016twitter}
-M.~Imran, P.~Mitra, and C.~Castillo.
-\newblock Twitter as a lifeline: Human-annotated {T}witter corpora for {NLP} of crisis-related messages.
-\newblock In \emph{Proceedings of LREC}, 2016.
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\textwidth]{figs/rq2_clusters__distilbert.png}
+\caption{Uncertain held-out tweets (DistilBERT, seed 0) in the first two principal components. Left: $k$-means clusters; right: income group, with the hidden class circled. LMIC tweets (Kerala, Idai) form their own region, and the hidden class is spread across the HIC region rather than forming a cluster.}
+\label{fig:clusters}
+\end{figure}
 
-\bibitem[IntHout et~al.(2014)]{inthout2014hksj}
-J.~IntHout, J.~P.~A. Ioannidis, and G.~F. Borm.
-\newblock The {H}artung--{K}napp--{S}idik--{J}onkman method for random effects meta-analysis is straightforward and considerably outperforms the standard {D}er{S}imonian--{L}aird method.
-\newblock \emph{BMC Medical Research Methodology}, 14:25, 2014.
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.8\textwidth]{figs/rq2_attr_categories__distilbert.png}
+\caption{Word categories behind missed urgent requests (the data of Table~\ref{tab:attr}).}
+\label{fig:attr}
+\end{figure}
 
-\bibitem[Medina~Maza et~al.(2020)]{medina2020event}
-S.~Medina~Maza, E.~Spiliopoulou, E.~Hovy, and A.~Hauptmann.
-\newblock Event-related bias removal for real-time disaster events.
-\newblock In \emph{Findings of EMNLP}, 2020.
+\section{Reproducibility and compute}
+\label{app:repro}
+All settings live in one configuration file, and a test suite of 35 tests runs the whole pipeline on synthetic data in the same layout. The classical models, all analyses and the CrisisNLP build run on a laptop (about 12 CPU-minutes of training in total). DistilBERT ran on GPUs (NVIDIA RTX A4500/A5000) of the Rutgers iLab cluster, submitted from \texttt{rlab6} as Slurm batch jobs, one job per seed; a Colab notebook was used only to time the first run. In total we made 342 DistilBERT runs (57 LOEO, 3 in-event, 30 CrisisNLP, 36 reweighting, 216 budget fine-tunes) in about 6.6 GPU-hours: a LOEO run takes about 2.8 minutes and a budget fine-tune typically under a second. Every run is logged with its time, scores and code version.
 
-\bibitem[Mikolov et~al.(2013)]{mikolov2013distributed}
-T.~Mikolov, I.~Sutskever, K.~Chen, G.~Corrado, and J.~Dean.
-\newblock Distributed representations of words and phrases and their compositionality.
-\newblock In \emph{Advances in NeurIPS}, 2013.
 
-\bibitem[Olteanu et~al.(2014)]{olteanu2014crisislex}
-A.~Olteanu, C.~Castillo, F.~Diaz, and S.~Vieweg.
-\newblock {CrisisLex}: A lexicon for collecting and filtering microblogged communications in crises.
-\newblock In \emph{Proceedings of ICWSM}, 2014.
-
-\bibitem[Ribeiro et~al.(2016)]{ribeiro2016should}
-M.~T. Ribeiro, S.~Singh, and C.~Guestrin.
-\newblock ``{W}hy should {I} trust you?'': Explaining the predictions of any classifier.
-\newblock In \emph{Proceedings of KDD}, 2016.
-
-\bibitem[Sanh et~al.(2019)]{sanh2019distilbert}
-V.~Sanh, L.~Debut, J.~Chaumond, and T.~Wolf.
-\newblock {DistilBERT}, a distilled version of {BERT}: Smaller, faster, cheaper and lighter.
-\newblock \emph{arXiv preprint arXiv:1910.01108}, 2019.
-
-\bibitem[Seeberger and Riedhammer(2022)]{seeberger2022enhancing}
-P.~Seeberger and K.~Riedhammer.
-\newblock Enhancing crisis-related tweet classification with entity-masked language modeling and multi-task learning.
-\newblock In \emph{Proceedings of the Workshop on NLP for Positive Impact}, 2022.
-
-\bibitem[Seeberger et~al.(2025)]{seeberger2025causal}
-P.~Seeberger, S.~Freisinger, T.~Bocklet, and K.~Riedhammer.
-\newblock Generalizing to unseen disaster events: A causal view.
-\newblock \emph{arXiv preprint arXiv:2511.10120}, 2025.
-
-\bibitem[Sundararajan et~al.(2017)]{sundararajan2017axiomatic}
-M.~Sundararajan, A.~Taly, and Q.~Yan.
-\newblock Axiomatic attribution for deep networks.
-\newblock In \emph{Proceedings of ICML}, 2017.
-
-\bibitem[Zou et~al.(2019)]{zou2019social}
-L.~Zou, N.~S.~N. Lam, S.~Shams, H.~Cai, M.~A. Meyer, S.~Yang, K.~Lee, et~al.
-\newblock Social and geographical disparities in {T}witter use during {H}urricane {H}arvey.
-\newblock \emph{International Journal of Digital Earth}, 2019.
-
-\bibitem[Zahra et~al.(2017)]{zahra2017geographic}
-K.~Zahra, F.~O. Ostermann, and R.~S. Purves.
-\newblock Geographic variability of {T}witter usage characteristics during disaster events.
-\newblock \emph{Geo-spatial Information Science}, 20(3):231--240, 2017.
-
-\end{thebibliography}
+All code, configuration, per-event tables and figures are in the project repository (\url{https://github.com/ShwetaMalabade/crisis-tweet-regional-gap}). Settings are fixed in \texttt{configs/default.yaml} and the 19 events with type, income group, expected counts and Fleiss $\kappa$ in \texttt{configs/events.yaml}. The pipeline runs end to end on synthetic data with \texttt{pytest}. The classical models run on a laptop; DistilBERT ran as Slurm batch jobs on Rutgers iLab (job scripts in \texttt{scripts/ilab/}; a Colab notebook in \texttt{notebooks/} reproduces one seed), with every run logged in \texttt{results/runs.csv}. An R script cross-checks the meta-regression with \texttt{metafor}. Model predictions and data are not committed, following the datasets' CC BY-NC-SA 4.0 license.
 
 \end{document}
