@@ -3,11 +3,11 @@
 CS 550 Massive Data Mining, Rutgers University, Fall 2026. Dharm Patel, Shweta Malabade and Sneha Javalekar (Group 9).
 
 Disaster-response classifiers lose accuracy on disasters they have never seen. In HumAID
-(19 disasters, 2016–2019), 74.3% of the labels come from disasters in high-income
+(19 disasters, 2016 to 2019), 74.3% of the labels come from disasters in high-income
 countries. We estimate how much more performance a classifier loses on an unseen disaster in a
 low- or middle-income country (LMIC) than in a high-income one (HIC), explain why, and test two
 cheap fixes. With only six LMIC events, we report effect sizes with confidence intervals
-(per-event paired bootstrap; random-effects meta-regression with a Hartung–Knapp CI) rather
+(per-event paired bootstrap; random-effects meta-regression with a Hartung-Knapp CI) rather
 than significance tests, and check the result on nine CrisisNLP disasters.
 
 ## Setup
@@ -62,7 +62,7 @@ data and rebuild every result.
   tweets in 10 humanitarian classes. Downloaded from the authors' Hugging Face release
   ([QCRI/HumAID-events](https://huggingface.co/datasets/QCRI/HumAID-events), CC BY-NC-SA 4.0).
   Each disaster is labeled with the World Bank income group of the affected country (`configs/events.yaml`).
-- **CrisisNLP** (Imran et al., LREC 2016): nine 2013–2015 disasters (7 LMIC, 2 HIC) used as an
+- **CrisisNLP** (Imran et al., LREC 2016): nine 2013 to 2015 disasters (7 LMIC, 2 HIC) used as an
   external check, 23,844 English tweets. Taken from the CrisisBench release
   ([QCRI/CrisisBench-english](https://huggingface.co/datasets/QCRI/CrisisBench-english), CC BY-NC-SA 4.0),
   where the labels are already mapped to a common scheme (Alam et al., ICWSM 2021). We map those

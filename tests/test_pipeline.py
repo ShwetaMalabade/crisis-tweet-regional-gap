@@ -1,7 +1,4 @@
 """End-to-end dry run on synthetic data: build -> train (TF-IDF) -> bootstrap -> meta -> plot."""
-import shutil
-from pathlib import Path
-
 import pandas as pd
 import yaml
 

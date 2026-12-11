@@ -1,10 +1,11 @@
 # Where to run the GPU jobs
 
 All CPU work (data pipeline, classical models, every analysis script) runs on a laptop.
-Only DistilBERT training (tasks 5–8) needs a GPU. About 25 GPU-hours in total.
+Only DistilBERT training needs a GPU. All reported DistilBERT runs used the Rutgers iLab cluster
+(Slurm batch jobs submitted from `rlab6`, scripts in `scripts/ilab/`): 342 runs in about 6.6 GPU-hours.
 
-Order of preference: **Kaggle → Colab → Rutgers iLab**. Use whichever has free quota that day;
-the code is identical on all three. Before the big batch, **time one run** and write the time
+The options below (Kaggle, Colab, Rutgers iLab) run the same code; we used iLab for every
+reported run and Colab only to time the first one. Before the big batch, **time one run** and write the time
 in `results/runs.csv` (done automatically by `src/train.py`).
 
 Rules that apply everywhere:
@@ -15,9 +16,7 @@ Rules that apply everywhere:
 - After a batch, copy `results/predictions/` and `results/runs.csv` back to the shared Drive
   folder. Analysis scripts read only those prediction files.
 
-The private repo needs a GitHub personal access token (fine-grained, read-only, this repo only)
-to clone on Colab/Kaggle/iLab. Store it as a secret; never paste it into a notebook cell that
-gets saved or committed.
+The repository is public, so it can be cloned on Colab, Kaggle or iLab without a token.
 
 ---
 
